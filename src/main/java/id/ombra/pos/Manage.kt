@@ -3,9 +3,14 @@ package id.ombra.pos
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.*
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.*
 import java.time.LocalDate
 
@@ -17,21 +22,106 @@ fun Products(s: Store, vm: Register) {
         bundle = pack
         edit = p ?: Item("", if (pack) "Paket" else s.shop.groups.first(), 0)
     }
-    LazyColumn(verticalArrangement = gap) {
-        item {
-            Action("Tambah produk satuan") { launch(null, false) }
-            TextButton({ launch(null, true) }) { Text("Tambah paket bundling") }
+    var query by remember { mutableStateOf("") }
+    var category by remember { mutableStateOf("Semua") }
+    var adding by remember { mutableStateOf(false) }
+    val found =
+        s.items.filter {
+            (category == "Semua" || category == it.group) && it.name.contains(query, true)
         }
-        items(s.items) { p ->
-            Column(
-                Modifier.fillMaxWidth()
-                    .clickable { launch(p, p.parts.isNotEmpty()) }
-                    .padding(vertical = 8.dp)
-            ) {
-                PairRow(p.name, money(p.price))
-                Text(p.group + (if (p.active) "" else " · Nonaktif"), color = muted)
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = gap) {
+        Box(Modifier.weight(1f)) { Field("Cari produk", query) { query = it } }
+        Box {
+            Button({ adding = true }, shape = round, contentPadding = PaddingValues(12.dp)) {
+                Icon(Icons.Default.Add, null)
+                Text("Tambah")
             }
-            HorizontalDivider()
+            DropdownMenu(adding, { adding = false }) {
+                DropdownMenuItem(
+                    { Text("Produk satuan") },
+                    {
+                        adding = false
+                        launch(null, false)
+                    },
+                )
+                DropdownMenuItem(
+                    { Text("Paket bundling") },
+                    {
+                        adding = false
+                        launch(null, true)
+                    },
+                )
+            }
+        }
+    }
+    Options(listOf("Semua") + s.shop.groups, category) { category = it }
+    BoxWithConstraints {
+        val detailed = maxWidth >= 680.dp
+        LazyColumn {
+            if (found.isEmpty())
+                item {
+                    Text(
+                        if (s.items.isEmpty()) "Pilih Tambah untuk membuat produk pertama."
+                        else "Produk tidak ditemukan. Coba kategori atau kata kunci lain.",
+                        color = muted,
+                    )
+                }
+            else
+                item {
+                    Row(
+                        Modifier.fillMaxWidth()
+                            .background(androidx.compose.ui.graphics.Color(0xfff1f5f3), round)
+                            .padding(12.dp)
+                    ) {
+                        Text("Nama produk", Modifier.weight(2f), color = muted)
+                        if (detailed) {
+                            Text("Kategori", Modifier.weight(1f), color = muted)
+                            Text("Stok tersedia", Modifier.weight(1f), color = muted)
+                            Text("Status", Modifier.weight(1f), color = muted)
+                        }
+                        Text(
+                            "Harga jual",
+                            Modifier.weight(1.3f),
+                            textAlign = TextAlign.End,
+                            color = muted,
+                        )
+                        Spacer(Modifier.width(32.dp))
+                    }
+                }
+            items(found, key = { it.id }) { p ->
+                val stock = p.stock?.let { (it - s.reserved(p.id)).toString() } ?: "—"
+                val status = if (p.active) "Aktif" else "Nonaktif"
+                Row(
+                    Modifier.fillMaxWidth()
+                        .heightIn(min = 62.dp)
+                        .clickable { launch(p, p.parts.isNotEmpty()) }
+                        .padding(12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(Modifier.weight(2f)) {
+                        Text(p.name, fontWeight = FontWeight.SemiBold)
+                        if (!detailed) Text("${p.group} · $status", fontSize = 13.sp, color = muted)
+                    }
+                    if (detailed) {
+                        Text(p.group, Modifier.weight(1f), color = muted)
+                        Text(stock, Modifier.weight(1f))
+                        Text(status, Modifier.weight(1f), color = if (p.active) green else muted)
+                    }
+                    Text(
+                        money(p.price),
+                        Modifier.weight(1.3f),
+                        textAlign = TextAlign.End,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                    Icon(
+                        Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                        "Edit ${p.name}",
+                        Modifier.width(32.dp),
+                        tint = muted,
+                    )
+                }
+                HorizontalDivider()
+            }
         }
     }
     edit?.let { p ->
@@ -172,7 +262,12 @@ fun Inventory(s: Store, vm: Register) {
 fun Expenses(s: Store, vm: Register) {
     var add by remember { mutableStateOf(false) }
     LazyColumn(verticalArrangement = gap) {
-        item { Action("Tambah pengeluaran") { add = true } }
+        item {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                Button({ add = true }, shape = round) { Text("Tambah pengeluaran") }
+            }
+        }
+        if (s.expenses.isEmpty()) item { Text("Belum ada pengeluaran tercatat.", color = muted) }
         items(s.expenses) {
             PairRow(it.name, money(it.amount))
             Text(

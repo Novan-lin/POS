@@ -31,3 +31,9 @@ Skenario penerimaan tersedia di [PRD.md](PRD.md). Font Plus Jakarta Sans diserta
 4. Tekan **Ctrl+Shift+B**. Tugas menjalankan Gradle Wrapper, memasang APK debug dan membuka Kasir. Build pertama membutuhkan internet.
 
 Gunakan emulator kosong untuk debug. APK rilis dan debug menggunakan ID aplikasi yang sama dengan kunci berbeda. Jika muncul INSTALL_FAILED_UPDATE_INCOMPATIBLE, gunakan emulator baru agar data aplikasi lama tetap aman.
+
+## Pembaruan 1.1 di LDPlayer
+
+Simpan cadangan aplikasi lewat Pengaturan dan salin file ke PC. Pastikan sandi tersimpan. Pasang APK 1.1 di atas rilis 1.0 dengan menyeret APK ke emulator atau menjalankan `adb -s emulator-5554 install -r .\Ombra-POS-1.1.apk` dari folder unduhan. Jika Android menolak tanda tangan, hentikan pemasangan dan periksa varian APK. Menghapus aplikasi akan menghapus data lokal.
+
+Setelah pembaruan, cocokkan jumlah Open Bill, produk dan transaksi dengan versi 1.0. Di Laporan, pilih periode lalu periksa Penjualan bersih, Cash dan QRIS. Refund masuk pada tanggal dana dikembalikan. Open Bill menampilkan tagihan yang masih terbuka saat ini, terpisah dari penjualan periode. Pilih tab Transaksi untuk melihat seluruh baris atau Ekspor untuk menyimpan dan membagikan laporan lengkap.

@@ -56,8 +56,8 @@ fun report(s: Store, start: String, end: String): Map<String, Rows> {
         "Ringkasan" to summary,
         "Transaksi" to
             listOf(listOf("Waktu", "Nomor", "Pelanggan", "Metode", "Nilai")) +
-                sales.map { transaction(it, false) } +
-                refunds.map { transaction(it, true) },
+                (sales.map { transaction(it, false) } + refunds.map { transaction(it, true) })
+                    .sortedByDescending { it.first().toString() },
         "Detail Produk" to
             listOf(listOf("Produk", "Unit terjual", "Bruto")) +
                 products.map { group ->

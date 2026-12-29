@@ -8,15 +8,19 @@ import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.*
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.*
 import androidx.compose.ui.text.input.*
 import androidx.compose.ui.unit.*
@@ -24,11 +28,11 @@ import androidx.compose.ui.window.Dialog
 import androidx.lifecycle.viewmodel.compose.viewModel
 
 val forest = Color(0xff103e32)
-val green = Color(0xff087e5b)
+val green = Color(0xff066c50)
 val mint = Color(0xffe6f5ee)
 val ink = Color(0xff17221d)
 val muted = Color(0xff596760)
-val round = RoundedCornerShape(12.dp)
+val round = RoundedCornerShape(10.dp)
 val gap = Arrangement.spacedBy(10.dp)
 val screens =
     listOf(
@@ -45,11 +49,11 @@ val icons =
     listOf(
         Icons.Default.ShoppingCart,
         Icons.Default.DateRange,
-        Icons.Default.List,
+        Icons.AutoMirrored.Filled.List,
         Icons.Default.AddCircle,
         Icons.Default.Check,
         Icons.Default.Edit,
-        Icons.Default.Info,
+        null,
         Icons.Default.Settings,
     )
 
@@ -72,9 +76,9 @@ class MainActivity : ComponentActivity() {
                     ),
                 typography =
                     t.copy(
-                        bodyLarge = t.bodyLarge.copy(fontFamily = font),
-                        bodyMedium = t.bodyMedium.copy(fontFamily = font),
-                        labelLarge = t.labelLarge.copy(fontFamily = font),
+                        bodyLarge = t.bodyLarge.copy(fontFamily = font, letterSpacing = 0.sp),
+                        bodyMedium = t.bodyMedium.copy(fontFamily = font, letterSpacing = 0.sp),
+                        labelLarge = t.labelLarge.copy(fontFamily = font, letterSpacing = 0.sp),
                     ),
             ) {
                 App(viewModel())
@@ -115,6 +119,17 @@ fun Field(
         Modifier.fillMaxWidth(),
         singleLine = true,
         label = { Text(label) },
+        leadingIcon =
+            when (label) {
+                "Cari produk" -> {
+                    { Icon(Icons.Default.Search, null) }
+                }
+                "Nama pelanggan" -> {
+                    { Icon(Icons.Default.Person, null) }
+                }
+                else -> null
+            },
+        colors = OutlinedTextFieldDefaults.colors(unfocusedBorderColor = Color(0xffcbd6d0)),
         shape = round,
         keyboardOptions =
             KeyboardOptions(
@@ -137,17 +152,18 @@ fun Options(values: List<String>, selected: String, select: (String) -> Unit) {
         horizontalArrangement = gap,
     ) {
         values.forEach {
-            FilterChip(
-                it == selected,
+            val active = it == selected
+            TextButton(
                 { select(it) },
-                { Text(it) },
-                shape = RoundedCornerShape(24.dp),
+                shape = round,
                 colors =
-                    FilterChipDefaults.filterChipColors(
-                        selectedContainerColor = green,
-                        selectedLabelColor = Color.White,
+                    ButtonDefaults.textButtonColors(
+                        containerColor = if (active) mint else Color.Transparent,
+                        contentColor = if (active) green else muted,
                     ),
-            )
+            ) {
+                Text(it, fontWeight = if (active) FontWeight.Bold else FontWeight.Medium)
+            }
         }
     }
 }
@@ -205,12 +221,13 @@ fun App(vm: Register) {
         else
             BoxWithConstraints(Modifier.safeDrawingPadding().imePadding()) {
                 val wide = maxWidth >= 840.dp
-                val fullNav = maxWidth >= 1090.dp
+                var collapsed by rememberSaveable { mutableStateOf(false) }
+                val fullNav = maxWidth >= 1090.dp && !collapsed
                 val sidebar: @Composable (Boolean) -> Unit = { labels ->
                     Column(
                         Modifier.width(if (labels) 185.dp else 74.dp)
                             .fillMaxHeight()
-                            .background(forest)
+                            .background(Color(0xfff4f7f5))
                             .verticalScroll(rememberScrollState())
                             .padding(9.dp),
                         verticalArrangement = Arrangement.spacedBy(6.dp),
@@ -218,28 +235,69 @@ fun App(vm: Register) {
                         Text(
                             if (labels) "ombra." else "o.",
                             Modifier.padding(9.dp),
-                            Color.White,
-                            30.sp,
+                            forest,
+                            28.sp,
                             fontWeight = FontWeight.Black,
                         )
                         screens.forEachIndexed { i, name ->
                             if (i == 3 || i == 7)
-                                HorizontalDivider(color = Color.White.copy(alpha = .2f))
+                                HorizontalDivider(Modifier.padding(vertical = 8.dp))
                             Row(
                                 Modifier.fillMaxWidth()
                                     .heightIn(min = 54.dp)
-                                    .background(if (i == screen) green else forest, round)
-                                    .clickable { go(i) }
+                                    .background(
+                                        if (i == screen) Color(0xffd6eee3) else Color.Transparent,
+                                        round,
+                                    )
+                                    .selectable(i == screen) { go(i) }
                                     .padding(10.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(7.dp),
                             ) {
-                                Icon(icons[i], name, tint = Color.White)
-                                if (labels) Text(name, Modifier.weight(1f), Color.White, 14.sp)
-                                if (i == 1 && s.open.isNotEmpty())
+                                val tint = if (i == screen) green else muted
+                                val icon = icons[i]
+                                if (icon != null)
+                                    Icon(
+                                        icon,
+                                        if (labels) null else name,
+                                        tint = tint,
+                                        modifier = Modifier.size(21.dp),
+                                    )
+                                else
+                                    Canvas(
+                                        Modifier.size(21.dp).semantics {
+                                            if (!labels) contentDescription = name
+                                        }
+                                    ) {
+                                        listOf(.42f, .88f, .64f).forEachIndexed { column, height ->
+                                            drawRect(
+                                                tint,
+                                                topLeft =
+                                                    androidx.compose.ui.geometry.Offset(
+                                                        size.width * (.06f + .32f * column),
+                                                        size.height * (.94f - height),
+                                                    ),
+                                                size =
+                                                    androidx.compose.ui.geometry.Size(
+                                                        size.width * .23f,
+                                                        size.height * height,
+                                                    ),
+                                            )
+                                        }
+                                    }
+                                if (labels)
+                                    Text(
+                                        name,
+                                        Modifier.weight(1f),
+                                        if (i == screen) forest else ink,
+                                        14.sp,
+                                        fontWeight =
+                                            if (i == screen) FontWeight.Bold else FontWeight.Medium,
+                                    )
+                                if (labels && i == 1 && s.open.isNotEmpty())
                                     Text(
                                         s.open.size.toString(),
-                                        color = mint,
+                                        color = green,
                                         fontWeight = FontWeight.Bold,
                                     )
                             }
@@ -247,15 +305,24 @@ fun App(vm: Register) {
                     }
                 }
                 Row(Modifier.fillMaxSize()) {
-                    if (wide) sidebar(fullNav)
+                    if (wide) {
+                        sidebar(fullNav)
+                        VerticalDivider()
+                    }
                     Column(
-                        Modifier.weight(1f).padding(horizontal = 16.dp, vertical = 8.dp),
+                        Modifier.weight(1f).padding(horizontal = 18.dp, vertical = 12.dp),
                         verticalArrangement = gap,
                     ) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            if (!wide)
-                                IconButton({ menu = true }) { Icon(Icons.Default.Menu, "Menu") }
+                            if (!wide || this@BoxWithConstraints.maxWidth >= 1090.dp)
+                                IconButton({ if (wide) collapsed = !collapsed else menu = true }) {
+                                    Icon(Icons.Default.Menu, "Menu")
+                                }
                             Title(if (cart && !wide) "Keranjang" else screens[screen])
+                            if (screen == 0 && wide && !fullNav && s.open.isNotEmpty()) {
+                                Spacer(Modifier.weight(1f))
+                                TextButton({ go(1) }) { Text("Open Bill (${s.open.size})") }
+                            }
                         }
                         when (screen) {
                             0 ->
@@ -280,7 +347,7 @@ fun App(vm: Register) {
                             3 -> Products(s, vm)
                             4 -> Inventory(s, vm)
                             5 -> Expenses(s, vm)
-                            6 -> Reports(s, vm)
+                            6 -> Reports(s, vm) { go(1) }
                             7 -> Settings(s, vm)
                         }
                     }
@@ -344,7 +411,9 @@ fun ColumnScope.Catalog(s: Store, vm: Register, manage: () -> Unit) {
         s.items.filter {
             it.active && (group == "Semua" || it.group == group) && it.name.contains(query, true)
         }
-    LazyColumn(Modifier.weight(1f)) {
+    val scroll = rememberLazyListState()
+    LaunchedEffect(query, group) { scroll.scrollToItem(0) }
+    LazyColumn(Modifier.weight(1f), state = scroll) {
         if (found.isEmpty())
             item {
                 if (s.items.none { it.active }) Action("Tambah produk", onClick = manage)
@@ -374,11 +443,17 @@ fun ColumnScope.Catalog(s: Store, vm: Register, manage: () -> Unit) {
                         fontWeight = FontWeight.SemiBold,
                         color = if (enabled) ink else muted,
                     )
-                    if (p.parts.isNotEmpty()) Text("Paket", color = green, fontSize = 13.sp)
+                    Text(p.group, color = muted, fontSize = 13.sp)
                 }
                 if (count > 0) Text("×$count", color = green)
-                Text(money(p.price))
-                if (enabled) Icon(Icons.Default.AddCircle, "Tambah ${p.name}", tint = green)
+                Text(money(p.price), fontWeight = FontWeight.SemiBold)
+                if (enabled)
+                    Icon(
+                        Icons.Default.Add,
+                        "Tambah ${p.name}",
+                        Modifier.background(mint, round).padding(6.dp),
+                        tint = green,
+                    )
                 else Text("Habis", color = muted, fontSize = 13.sp)
             }
             HorizontalDivider()

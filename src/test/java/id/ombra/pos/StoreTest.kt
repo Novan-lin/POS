@@ -79,7 +79,7 @@ class StoreTest {
         assertEquals(35000L, book.getValue("Laba Rugi")[1][1])
         assertEquals(45000L, book.getValue("Laba Rugi")[2][1])
         val file = File("build/test-exports/summary.xlsx")
-        file.parentFile.mkdirs()
+        requireNotNull(file.parentFile).mkdirs()
         excel(book, file.outputStream())
         assertTrue(file.length() > 0)
     }
@@ -92,5 +92,25 @@ class StoreTest {
         assertThrows(Exception::class.java) { restore(data, "test-4321") }
         data[data.lastIndex] = (data.last().toInt() xor 1).toByte()
         assertThrows(Exception::class.java) { restore(data, "test-1234") }
+    }
+
+    @Test
+    fun reportOrdersRefundsByEventTimeAndExcludesUnpaidBills() {
+        val earlier =
+            start
+                .add(coffee)
+                .draft
+                .copy(paid = "2026-12-28 22:10", method = "Cash", reversed = "2026-12-29 23:41")
+        val later = start.add(fries).draft.copy(paid = "2026-12-29 23:37", method = "QRIS")
+        val store =
+            start.copy(history = listOf(later, earlier), open = listOf(start.add(pack).draft))
+        val book = report(store, "2026-12-29", "2026-12-29")
+        val entries = book.getValue("Transaksi")
+        assertEquals(3, entries.size)
+        assertEquals("2026-12-29 23:41", entries[1][0])
+        assertEquals(-20000L, entries[1].last())
+        assertEquals(-2000L, book.getValue("Ringkasan")[4][1])
+        assertEquals(32000L, book.getValue("Ringkasan").last()[1])
+        assertEquals(1, report(store, "2026-12-30", "2026-12-30").getValue("Transaksi").size)
     }
 }

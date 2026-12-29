@@ -26,6 +26,14 @@ fun ColumnScope.Cart(s: Store, vm: Register, pay: () -> Unit) {
                 vm.edit { it.copy(draft = it.draft.copy(takeaway = mode == "Takeaway")) }
             }
         }
+        if (b.lines.isEmpty())
+            item {
+                Text(
+                    "Pilih produk untuk memulai pesanan.",
+                    Modifier.padding(vertical = 16.dp),
+                    color = muted,
+                )
+            }
         itemsIndexed(b.lines) { i, line ->
             HorizontalDivider()
             PairRow(line.name, money(line.amount))
@@ -59,7 +67,10 @@ fun ColumnScope.Cart(s: Store, vm: Register, pay: () -> Unit) {
         }
     }
     HorizontalDivider()
-    PairRow("Total", money(b.total))
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Text("Total", Modifier.weight(1f))
+        Title(money(b.total), 24)
+    }
     Row(horizontalArrangement = gap) {
         OutlinedButton(
             { vm.edit { it.saveBill() } },
@@ -97,8 +108,20 @@ fun Payment(s: Store, vm: Register, mode: String, select: (String) -> Unit) {
     Popup(mode, { select("") }) {
         Title(money(b.total), 28)
         if (mode == "Pilih metode") {
-            Action("Cash") { select("Cash") }
-            Action("QRIS") { select("QRIS") }
+            Row(horizontalArrangement = gap) {
+                listOf("Cash", "QRIS").forEach { method ->
+                    OutlinedButton(
+                        { select(method) },
+                        Modifier.weight(1f).heightIn(min = 76.dp),
+                        shape = round,
+                    ) {
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            Title(method, 18)
+                            Text(if (method == "Cash") "Tunai" else "QR statis", fontSize = 13.sp)
+                        }
+                    }
+                }
+            }
         } else {
             if (mode == "Cash") {
                 PairRow("Uang diterima", money(cash))
