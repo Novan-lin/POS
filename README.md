@@ -22,3 +22,12 @@ Sebelum mengganti tablet atau menghapus aplikasi, simpan cadangan terbaru dan uj
 Gunakan JDK 21, Android SDK platform 35 dan Build Tools 35.0.0. Atur ANDROID_HOME atau sdk.dir di local.properties. Jalankan `./gradlew testDebugUnitTest assembleDebug` untuk pengembangan. Jalankan `./gradlew assembleRelease` lalu tandatangani APK dengan apksigner menggunakan kunci aplikasi yang sama pada setiap pembaruan. Simpan keystore dan kredensial di luar Git. Naikkan versionCode untuk versi berikutnya.
 
 Skenario penerimaan tersedia di [PRD.md](PRD.md). Font Plus Jakarta Sans disertakan dengan lisensi [SIL OFL](OFL.txt).
+
+## VS Code di Windows
+
+1. Instal JDK 21 dan Android SDK dengan Platform 35, Build Tools 35.0.0, Platform Tools, Android Emulator, dan system image API 35. Buat satu perangkat virtual Pixel Tablet melalui Device Manager di Android Studio.
+2. Atur variabel pengguna Windows `JAVA_HOME` ke folder JDK dan `ANDROID_HOME` ke folder SDK (biasanya `%LOCALAPPDATA%\Android\Sdk`). Tambahkan `%JAVA_HOME%\bin` dan `%ANDROID_HOME%\platform-tools` ke Path. Buka ulang VS Code.
+3. Buka folder POS yang berisi gradlew.bat. Instal rekomendasi ekstensi jika perlu. Jalankan satu emulator khusus pengujian. Pastikan `adb devices` menampilkan satu perangkat berstatus `device`.
+4. Tekan **Ctrl+Shift+B**. Tugas menjalankan Gradle Wrapper, memasang APK debug dan membuka Kasir. Build pertama membutuhkan internet.
+
+Gunakan emulator kosong untuk debug. APK rilis dan debug menggunakan ID aplikasi yang sama dengan kunci berbeda. Jika muncul INSTALL_FAILED_UPDATE_INCOMPATIBLE, gunakan emulator baru agar data aplikasi lama tetap aman.

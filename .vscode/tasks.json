@@ -1,0 +1,22 @@
+{
+    "version": "2.0.0",
+    "tasks": [
+        {
+            "label": "Ombra: Jalankan di Android",
+            "type": "shell",
+            "command": "adb get-state && ./gradlew installDebug && adb shell am start -W -n id.ombra.pos/.MainActivity",
+            "windows": {
+                "command": "adb get-state && call gradlew.bat installDebug && adb shell am start -W -n id.ombra.pos/.MainActivity",
+                "options": {
+                    "cwd": "${workspaceFolder}",
+                    "shell": {
+                        "executable": "cmd.exe",
+                        "args": ["/d", "/c"]
+                    }
+                }
+            },
+            "group": { "kind": "build", "isDefault": true },
+            "problemMatcher": []
+        }
+    ]
+}
