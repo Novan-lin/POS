@@ -1,0 +1,129 @@
+package id.ombra.pos
+
+import android.app.Application
+import android.content.Context
+import androidx.compose.runtime.*
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import androidx.room.*
+import kotlinx.coroutines.*
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.serialization.encodeToString
+
+// Keep each SQLite cursor row below Android's CursorWindow limit.
+@Entity(primaryKeys = ["section", "position"])
+data class Page(val section: String, val position: Int, val bytes: ByteArray)
+
+@Dao
+interface Pages {
+    @Query("SELECT COUNT(*) FROM Page") fun count(): Int
+
+    @Query("SELECT * FROM Page ORDER BY section, position") fun all(): List<Page>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE) fun put(page: Page)
+
+    @Query("DELETE FROM Page WHERE section = :section AND position >= :size")
+    fun trim(section: String, size: Int)
+}
+
+@Database(entities = [Page::class], version = 1, exportSchema = false)
+abstract class Ledger : RoomDatabase() {
+    abstract fun pages(): Pages
+
+    fun read(): Store {
+        val sections = pages().all().groupBy { it.section }
+        if (sections.isEmpty()) return Store()
+        fun readSection(name: String): String {
+            val data = java.io.ByteArrayOutputStream()
+            sections.getValue(name).forEachIndexed { index, row ->
+                check(row.position == index)
+                data.write(row.bytes)
+            }
+            return data.toString("UTF-8")
+        }
+        return storeJson.decodeFromString<Store>(readSection("current")).copy(
+            history = storeJson.decodeFromString(readSection("history")),
+            changes = storeJson.decodeFromString(readSection("changes")),
+            expenses = storeJson.decodeFromString(readSection("expenses"))
+        )
+    }
+
+    fun save(previous: Store, store: Store) {
+        // Cart taps should not rewrite years of completed sales.
+        runInTransaction {
+            val initial = pages().count() == 0
+            write("current", storeJson.encodeToString(store.copy(
+                history = emptyList(), changes = emptyList(), expenses = emptyList()
+            )))
+            if (initial || previous.history !== store.history)
+                write("history", storeJson.encodeToString(store.history))
+            if (initial || previous.changes !== store.changes)
+                write("changes", storeJson.encodeToString(store.changes))
+            if (initial || previous.expenses !== store.expenses)
+                write("expenses", storeJson.encodeToString(store.expenses))
+        }
+    }
+
+    private fun write(name: String, text: String) {
+        val bytes = text.toByteArray()
+        val chunk = 256 * 1024
+        var index = 0
+        for (start in bytes.indices step chunk) {
+            pages().put(Page(name, index++, bytes.copyOfRange(start, minOf(start + chunk, bytes.size))))
+        }
+        pages().trim(name, index)
+    }
+
+    companion object {
+        private var instance: Ledger? = null
+
+        @Synchronized
+        fun get(context: Context) =
+            instance
+                ?: Room.databaseBuilder(context.applicationContext, Ledger::class.java, "ombra.db")
+                    .build()
+                    .also { instance = it }
+    }
+}
+
+class Register(app: Application) : AndroidViewModel(app) {
+    private val ledger = Ledger.get(app)
+    private val mutex = Mutex()
+    var data by mutableStateOf<Store?>(null)
+        private set
+
+    var message by mutableStateOf("")
+    var receipt by mutableStateOf<Bill?>(null)
+
+    init {
+        load()
+    }
+
+    fun load() = task { data = withContext(Dispatchers.IO) { ledger.read() } }
+
+    fun task(action: suspend () -> Unit) {
+        viewModelScope.launch {
+            try {
+                action()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                message =
+                    if (e is IllegalArgumentException && e.message?.startsWith("Failed") == false)
+                        e.message.orEmpty()
+                    else "Proses gagal. Periksa penyimpanan, izin atau koneksi perangkat."
+            }
+        }
+    }
+
+    fun edit(done: () -> Unit = {}, change: (Store) -> Store) = task {
+        mutex.withLock {
+            val previous = requireNotNull(data)
+            val next = change(previous)
+            withContext(Dispatchers.IO) { ledger.save(previous, next) }
+            data = next
+            done()
+        }
+    }
+}
