@@ -31,6 +31,7 @@ fun Products(s: Store, vm: Register) {
         }
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = gap) {
         Box(Modifier.weight(1f)) { Field("Cari produk", query) { query = it } }
+        Transfer(vm, s, false)
         Box {
             Button({ adding = true }, shape = round, contentPadding = PaddingValues(12.dp)) {
                 Icon(Icons.Default.Add, null)
@@ -44,13 +45,22 @@ fun Products(s: Store, vm: Register) {
                         launch(null, false)
                     },
                 )
-                DropdownMenuItem(
-                    { Text("Paket bundling") },
-                    {
-                        adding = false
-                        launch(null, true)
-                    },
-                )
+                if (s.has("Resep"))
+                    DropdownMenuItem(
+                        { Text("Bahan baku") },
+                        {
+                            adding = false
+                            launch(Item("", "Bahan baku", 1, stock = 0, unit = "g"), false)
+                        },
+                    )
+                if (s.has("Paket"))
+                    DropdownMenuItem(
+                        { Text("Paket bundling") },
+                        {
+                            adding = false
+                            launch(null, true)
+                        },
+                    )
             }
         }
     }
@@ -108,7 +118,7 @@ fun Products(s: Store, vm: Register) {
                         Text(status, Modifier.weight(1f), color = if (p.active) green else muted)
                     }
                     Text(
-                        money(p.price),
+                        if (p.unit.isNotEmpty()) "per ${p.unit}" else money(p.price),
                         Modifier.weight(1.3f),
                         textAlign = TextAlign.End,
                         fontWeight = FontWeight.SemiBold,
@@ -134,15 +144,27 @@ fun Products(s: Store, vm: Register) {
         var stock by remember { mutableStateOf(p.stock?.toString() ?: "0") }
         var min by remember { mutableStateOf(p.minimum.toString()) }
         var parts by remember { mutableStateOf(p.parts) }
-        Popup(if (bundle) "Paket tetap" else "Produk satuan", { edit = null }) {
+        val raw = p.unit != ""
+        var unit by remember { mutableStateOf(p.unit) }
+        var recipe by remember { mutableStateOf(p.recipe) }
+        var code by remember { mutableStateOf(p.barcode) }
+        var expiry by remember { mutableStateOf(p.expiry) }
+        var tax by remember { mutableStateOf(p.taxRate.toString()) }
+        var bulk by remember { mutableStateOf(p.bulkQty.toString()) }
+        var offer by remember { mutableStateOf(p.bulkPrice.toString()) }
+        Popup(
+            if (raw) "Bahan baku" else if (bundle) "Paket tetap" else "Produk satuan",
+            { edit = null },
+        ) {
             Field("Nama", name) { name = it }
             Options(s.shop.groups, group) { group = it }
             Field("Kategori atau nama baru", group) { group = it }
             if (bundle) {
                 Title("Isi paket", 16)
-                if (s.items.none { it.parts.isEmpty() }) Text("Tambahkan produk satuan dahulu.")
+                if (s.items.none { it.parts.isEmpty() && it.unit.isBlank() })
+                    Text("Tambahkan produk satuan dahulu.")
                 s.items
-                    .filter { it.parts.isEmpty() }
+                    .filter { it.parts.isEmpty() && it.unit.isBlank() }
                     .forEach { unit ->
                         val q = parts[unit.id] ?: 0
                         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -168,13 +190,43 @@ fun Products(s: Store, vm: Register) {
                 )
             } else {
                 Field("Modal per unit (opsional)", cost, true) { cost = it }
-                Toggle("Kelola stok", track) { track = it }
+                if (raw) {
+                    if (s.items.any { it.id == p.id }) Text("Satuan · $unit")
+                    else Options(listOf("g", "ml", "pcs"), unit) { unit = it }
+                }
+                if (!raw && s.has("Resep") && s.items.any { it.unit != "" }) {
+                    Title("Resep per sajian", 16)
+                    s.items
+                        .filter { it.unit != "" }
+                        .forEach { ingredient ->
+                            Field(
+                                "${ingredient.name} (${ingredient.unit})",
+                                recipe[ingredient.id]?.toString().orEmpty(),
+                                true,
+                            ) { v ->
+                                val n = v.toIntOrNull() ?: 0
+                                recipe =
+                                    if (n == 0) recipe - ingredient.id
+                                    else recipe + (ingredient.id to n)
+                                if (recipe.isNotEmpty()) track = false
+                            }
+                        }
+                }
+                if (!raw && recipe.isEmpty()) Toggle("Kelola stok", track) { track = it }
                 if (track) {
                     Field("Stok fisik", stock, true) { stock = it }
                     Field("Batas minimum", min, true) { min = it }
                 }
             }
-            Field("Harga jual (Rp)", price, true) { price = it }
+            if (s.has("Kedaluwarsa")) Field("Kedaluwarsa YYYY-MM-DD", expiry) { expiry = it }
+            if (!raw && s.has("Barcode")) Field("Barcode", code) { code = it }
+            if (!raw && s.has("Pajak")) Field("Pajak (%)", tax, true) { tax = it }
+            if (!raw && s.has("Grosir")) {
+                Field("Minimal grosir (0 untuk nonaktif)", bulk, true) { bulk = it }
+                if ((bulk.toIntOrNull() ?: 0) > 0)
+                    Field("Harga grosir per unit", offer, true) { offer = it }
+            }
+            if (!raw) Field("Harga jual (Rp)", price, true) { price = it }
             Toggle("Aktif", active) { active = it }
             Action("Simpan", !bundle || parts.isNotEmpty()) {
                 vm.edit({ edit = null }) {
@@ -190,6 +242,13 @@ fun Products(s: Store, vm: Register) {
                             parts,
                             active,
                             p.id,
+                            code.trim(),
+                            expiry,
+                            unit,
+                            recipe,
+                            tax.ifBlank { "0" }.toInt(),
+                            bulk.ifBlank { "0" }.toInt(),
+                            offer.toLongOrNull() ?: 0,
                         )
                     )
                 }
@@ -211,6 +270,20 @@ fun Inventory(s: Store, vm: Register) {
     var item by remember { mutableStateOf<Item?>(null) }
     LazyColumn(verticalArrangement = gap) {
         item {
+            if (s.has("Kedaluwarsa"))
+                s.items
+                    .filter {
+                        it.active &&
+                            it.expiry != "" &&
+                            it.expiry <= LocalDate.now().plusDays(7).toString()
+                    }
+                    .sortedBy { it.expiry }
+                    .forEach {
+                        Text(
+                            "${it.name} · Kedaluwarsa ${it.expiry}",
+                            color = MaterialTheme.colorScheme.error,
+                        )
+                    }
             Text(
                 "Ketuk produk untuk mencatat perubahan stok. Aktifkan pelacakan melalui menu Produk."
             )
@@ -224,7 +297,7 @@ fun Inventory(s: Store, vm: Register) {
                     if (left == 0) "Habis"
                     else if (left <= p.minimum) "$left · Menipis" else "$left tersedia",
                 )
-                Text("Fisik ${p.stock} · Dicadangkan $held", color = muted)
+                Text("Fisik ${p.stock} ${p.unit} · Dicadangkan $held", color = muted)
             }
             HorizontalDivider()
         }
@@ -293,7 +366,7 @@ fun Expenses(s: Store, vm: Register) {
             Field("Kategori atau nama baru", category) { category = it }
             Field("Tanggal YYYY-MM-DD", date) { date = it }
             Field("Nominal (Rp)", amount, true) { amount = it }
-            Field("Sumber pembayaran", source) { source = it }
+            Options(listOf("Kas tunai", "Bank", "Pribadi"), source) { source = it }
             Toggle("Pembelian persediaan", purchase) { purchase = it }
             Field("Catatan", note) { note = it }
             val valid =
@@ -304,7 +377,14 @@ fun Expenses(s: Store, vm: Register) {
                 val e = Expense(name, category, amount.toLong(), source, date, purchase, note)
                 vm.edit({ add = false }) {
                     it.copy(
-                        expenses = listOf(e) + it.expenses,
+                        expenses =
+                            listOf(
+                                e.copy(
+                                    shift =
+                                        if (e.source.trim().equals("Kas tunai", true)) it.shiftId()
+                                        else ""
+                                )
+                            ) + it.expenses,
                         shop = it.shop.copy(categories = (it.shop.categories + category).distinct()),
                     )
                 }

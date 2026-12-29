@@ -42,6 +42,13 @@ data class Item(
     val parts: Map<String, Int> = emptyMap(),
     val active: Boolean = true,
     val id: String = uid(),
+    val barcode: String = "",
+    val expiry: String = "",
+    val unit: String = "",
+    val recipe: Map<String, Int> = emptyMap(),
+    val taxRate: Int = 0,
+    val bulkQty: Int = 0,
+    val bulkPrice: Long = 0,
 )
 
 @Serializable data class Part(val id: String, val name: String, val qty: Int, val cost: Long?)
@@ -53,9 +60,15 @@ data class Line(
     val price: Long,
     val parts: List<Part>,
     val qty: Int = 1,
+    val taxRate: Int = 0,
+    val bulkQty: Int = 0,
+    val bulkPrice: Long = 0,
 ) {
     val amount
-        get() = price * qty
+        get() = unitPrice * qty
+
+    val unitPrice
+        get() = if (bulkQty > 0 && qty >= bulkQty) bulkPrice else price
 }
 
 @Serializable
@@ -72,12 +85,57 @@ data class Bill(
     val reversed: String = "",
     val reason: String = "",
     val returned: Set<String> = emptySet(),
+    val queue: Int = 0,
+    val queueDate: String = "",
+    val stage: String = "Baru",
+    val tracked: Boolean = false,
+    val staff: String = "",
+    val refundShift: String = "",
+    val rate: Int = 0,
+    val fixed: Long = 0,
+    val service: Int = 0,
+    val client: String = "",
+    val loyalty: Int = 0,
+    val used: Long = 0,
+    val earned: Long = 0,
+    val collections: List<Settlement> = emptyList(),
+    val rating: Int = 0,
+    val label: String = "",
 ) {
     val number
         get() = id.take(8).uppercase()
 
-    val total
+    val subtotal
         get() = lines.sumOf { it.amount }
+
+    val discount
+        get() = minOf(subtotal, fixed + subtotal * maxOf(rate, loyalty) / 100)
+
+    val base
+        get() = subtotal - discount - used * 1000L
+
+    val tax
+        get() =
+            if (subtotal == 0L) 0L
+            else
+                java.math.BigInteger.valueOf(lines.sumOf { it.amount * it.taxRate })
+                    .multiply(base.toBigInteger())
+                    .divide(subtotal.toBigInteger() * 100.toBigInteger())
+                    .toLong()
+
+    val serviceFee
+        get() = base * service / 100
+
+    val total
+        get() = base + tax + serviceFee
+
+    val balance
+        get() =
+            if (method == "Kasbon" && reversed.isEmpty()) total - collections.sumOf { it.amount }
+            else 0L
+
+    val ticket
+        get() = if (queue > 0) "A%03d".format(queue) else "#$number"
 
     val needs
         get() =
@@ -100,6 +158,7 @@ data class Expense(
     val date: String,
     val purchase: Boolean,
     val note: String,
+    val shift: String = "",
     val id: String = uid(),
 )
 
@@ -122,6 +181,8 @@ data class Shop(
     val categories: List<String> = listOf("Bahan baku", "Listrik", "Transportasi", "Operasional"),
     val printer: String = "",
     val width: Int = 32,
+    val compact: Boolean = false,
+    val logo: String = "",
 )
 
 @Serializable
@@ -134,7 +195,15 @@ data class Store(
     val expenses: List<Expense> = emptyList(),
     val changes: List<Change> = emptyList(),
     val version: Int = 1,
+    val rules: Rules = Rules(),
+    val staff: List<Staff> = emptyList(),
+    val shifts: List<Shift> = emptyList(),
+    val logs: List<LogEntry> = emptyList(),
+    val customers: List<Customer> = emptyList(),
 ) {
+    val activeShift
+        get() = shifts.firstOrNull()?.takeIf { it.close.isEmpty() }
+
     fun item(id: String) = items.first { it.id == id }
 
     fun reserved(id: String, except: String = "") =
@@ -143,20 +212,29 @@ data class Store(
     fun components(p: Item) =
         p.parts
             .ifEmpty { mapOf(p.id to 1) }
-            .map { (id, qty) ->
+            .flatMap { (id, qty) ->
                 val part = item(id)
-                Part(id, part.name, qty, part.cost)
+                part.recipe
+                    .ifEmpty { mapOf(id to 1) }
+                    .map { (key, n) ->
+                        val raw = item(key)
+                        Part(key, raw.name, Math.multiplyExact(n, qty), raw.cost)
+                    }
             }
 
     fun available(p: Item) =
         p.active &&
-            components(p).all {
-                val product = item(it.id)
-                product.active &&
-                    (product.stock == null ||
-                        product.stock - reserved(it.id, draft.id) - (draft.needs[it.id] ?: 0) >=
-                            it.qty)
-            }
+            p.unit.isEmpty() &&
+            p.parts.keys.all { item(it).active } &&
+            components(p)
+                .groupBy { it.id }
+                .all { (key, parts) ->
+                    val product = item(key)
+                    product.active &&
+                        (product.stock == null ||
+                            product.stock - reserved(key, draft.id) - (draft.needs[key] ?: 0) >=
+                                parts.sumOf { it.qty.toLong() })
+                }
 
     fun put(p: Item, reason: String = "Edit produk"): Store {
         require(
@@ -168,9 +246,30 @@ data class Store(
         ) {
             "Periksa nama, kategori dan harga"
         }
+        require(
+            p.taxRate in 0..100 &&
+                (p.bulkQty == 0 || (p.bulkQty in 2..999 && p.bulkPrice in 1..p.price))
+        ) {
+            "Periksa tarif pajak atau harga grosir"
+        }
+        require(p.barcode.isBlank() || items.none { it.id != p.id && it.barcode == p.barcode }) {
+            "Barcode sudah dipakai"
+        }
+        require(p.expiry.isBlank() || runCatching { LocalDate.parse(p.expiry) }.isSuccess) {
+            "Tanggal kedaluwarsa tidak valid"
+        }
+        require(p.unit.isBlank() || (p.stock != null && p.parts.isEmpty() && p.recipe.isEmpty())) {
+            "Bahan wajib memiliki stok"
+        }
+        require(p.recipe.isEmpty() || (p.stock == null && p.parts.isEmpty())) {
+            "Matikan stok produk untuk memakai resep"
+        }
+        p.recipe.forEach { (k, n) -> require(item(k).unit.isNotBlank() && n in 1..999999) }
         require(p.parts.isEmpty() || p.stock == null)
         p.parts.forEach { (id, q) ->
-            require(id != p.id && item(id).parts.isEmpty() && q in 1..999)
+            require(
+                id != p.id && item(id).parts.isEmpty() && item(id).unit.isBlank() && q in 1..999
+            )
         }
         val old = items.find { it.id == p.id }
         if (p.stock != null)
@@ -189,7 +288,16 @@ data class Store(
 
     fun add(p: Item): Store {
         require(available(p)) { "Stok ${p.name} tidak cukup" }
-        val line = Line(p.id, p.name, p.price, components(p))
+        val line =
+            Line(
+                p.id,
+                p.name,
+                p.price,
+                components(p),
+                taxRate = if (has("Pajak")) p.taxRate else 0,
+                bulkQty = if (has("Grosir")) p.bulkQty else 0,
+                bulkPrice = p.bulkPrice,
+            )
         val i = draft.lines.indexOfFirst { it.copy(qty = 1) == line }
         return if (i < 0) update(draft.lines + line) else quantity(i, 1)
     }
@@ -202,12 +310,15 @@ data class Store(
     }
 
     private fun update(lines: List<Line>): Store {
-        val bill = draft.copy(lines = lines)
+        val bill = draft.copy(lines = lines, used = 0, service = service(draft.takeaway))
         checkStock(bill)
         return copy(draft = bill)
     }
 
     private fun checkStock(bill: Bill) {
+        require(bill.base >= 0 && bill.rate in 0..100 && bill.fixed >= 0 && bill.used >= 0) {
+            "Periksa diskon dan poin"
+        }
         require(bill.lines.all { it.qty in 1..999 } && bill.total <= 999999999999L) {
             "Jumlah terlalu besar"
         }
@@ -225,7 +336,10 @@ data class Store(
             "Isi nama pelanggan dan pesanan"
         }
         checkStock(draft)
-        return copy(open = listOf(draft) + open.filterNot { it.id == draft.id }, draft = Bill())
+        return copy(
+            open = listOf(numbered(draft)) + open.filterNot { it.id == draft.id },
+            draft = Bill(),
+        )
     }
 
     fun cancel(id: String, reason: String): Store {
@@ -238,18 +352,60 @@ data class Store(
         )
     }
 
-    fun pay(id: String, method: String, cash: Long): Store {
+    fun pay(id: String, method: String, cash: Long, who: String = "Owner"): Store {
         require(draft.id == id && draft.lines.isNotEmpty() && history.none { it.id == id }) {
             "Periksa riwayat transaksi"
         }
         checkStock(draft)
-        require(method in listOf("Cash", "QRIS") && cash >= draft.total) { "Pembayaran kurang" }
+        val shift = shiftId()
+        val debt = method == "Kasbon"
+        require(
+            if (debt)
+                has("Kasbon") &&
+                    draft.client.isNotBlank() &&
+                    cash >= 0 &&
+                    cash < draft.total &&
+                    draft.used == 0L
+            else method in listOf("Cash", "QRIS") && cash >= draft.total
+        ) {
+            "Periksa pembayaran dan pelanggan"
+        }
+        require(method != "QRIS" || has("QRIS")) { "QRIS sedang nonaktif" }
+        require(!debt || customers.any { it.id == draft.client })
+        require(
+            draft.used == 0L || draft.client.isNotEmpty() && points(draft.client) >= draft.used
+        ) {
+            "Poin tidak cukup"
+        }
+        val paidAt = now()
+        val amount = if (debt) cash else draft.total
         val bill =
-            draft.copy(
-                method = method,
-                received = if (method == "Cash") cash else draft.total,
-                paid = now(),
-            )
+            numbered(draft)
+                .copy(
+                    staff = who,
+                    label =
+                        when (method) {
+                            "Cash" -> rules.cashLabel
+                            "QRIS" -> rules.qrLabel
+                            else -> "Kasbon"
+                        },
+                    earned =
+                        if (
+                            has("Membership") &&
+                                customers.any { it.id == draft.client && it.member }
+                        )
+                            draft.base / 10000
+                        else 0,
+                    collections =
+                        if (amount > 0)
+                            listOf(
+                                Settlement(amount, if (debt) "Cash" else method, paidAt, shift, who)
+                            )
+                        else emptyList(),
+                    method = method,
+                    received = if (method == "QRIS") draft.total else cash,
+                    paid = paidAt,
+                )
         var result =
             copy(
                 draft = Bill(),
@@ -267,7 +423,14 @@ data class Store(
     fun refund(id: String, reason: String, returns: Set<String>): Store {
         val bill = history.first { it.id == id }
         require(bill.paid.isNotEmpty() && bill.reversed.isEmpty() && reason.isNotBlank())
-        val reversed = bill.copy(reason = reason, reversed = now(), returned = returns)
+        require(returns.all { it in bill.needs })
+        val reversed =
+            bill.copy(
+                refundShift = shiftId(),
+                reason = reason,
+                reversed = now(),
+                returned = returns,
+            )
         var result = copy(history = history.map { if (it.id == id) reversed else it })
         returns.forEach {
             val p = result.item(it)
@@ -282,6 +445,15 @@ data class Store(
     }
 
     fun validate() {
+        require(shop.logo.length <= 8192)
+        require(staff.isEmpty() || staff.count { it.enabled && it.role == "Owner" } == 1)
+        require(
+            staff.map { it.name }.distinct().size == staff.size &&
+                staff.all { it.name.isNotBlank() && it.hash.size == 32 }
+        )
+        require(shifts.count { it.close.isEmpty() } <= 1)
+        require(customers.map { it.id }.distinct().size == customers.size)
+        require(rules.dine in 0..100 && rules.take in 0..100 && rules.member in 0..100)
         require(version == 1 && shop.name.isNotBlank() && shop.width in listOf(32, 48))
         require(items.map { it.id }.distinct().size == items.size)
         require((open + history).map { it.id }.distinct().size == open.size + history.size)
@@ -289,12 +461,21 @@ data class Store(
         require(history.none { it.id == draft.id })
         items.forEach { put(it) }
         (open + history + draft).forEach { bill ->
+            require(
+                bill.balance >= 0 &&
+                    bill.base >= 0 &&
+                    bill.rate in 0..100 &&
+                    bill.service in 0..100 &&
+                    bill.used >= 0 &&
+                    bill.loyalty in 0..100
+            )
+            require(bill.collections.all { it.amount > 0 && it.method in listOf("Cash", "QRIS") })
             bill.lines.forEach { line ->
                 item(line.id)
                 require(line.qty in 1..999 && line.price in 1..999999999 && line.parts.isNotEmpty())
                 line.parts.forEach {
                     item(it.id)
-                    require(it.qty in 1..999)
+                    require(it.qty > 0)
                 }
             }
         }

@@ -1,4 +1,28 @@
-# Ombra POS
+# Ombra POS 1.2 · Kafe Ombra
+
+## Keputusan klien
+
+Target dua minggu untuk satu outlet dan satu tablet Android. Operasi harian sepenuhnya lokal. Instalasi baru dimulai kosong tanpa migrasi Qasir. Pembaruan mempertahankan data Ombra. Multi-outlet, sinkronisasi server dan verifikasi QRIS otomatis ditunda. Identitas outlet tetap melekat pada cadangan tablet. Jika cabang dibuka, tentukan identitas transaksi dan aturan sinkronisasi sebelum menggabungkan data.
+
+Ketentuan berikut menggantikan bagian 1.0 yang berbeda. Fitur opsional dikendalikan Owner melalui Pengaturan. Antarmuka tetap berupa daftar tanpa foto. Setiap fase harus diuji sebelum pemakaian di kasir.
+
+| Fase | Cakupan dan syarat penerimaan |
+|---|---|
+| 1. Kasir | Uji Cash, QRIS statis, tipe pesanan, pajak per produk, layanan, diskon, label pembayaran, antrean, perubahan status. Total harus sama di layar, riwayat, laporan dan struk. |
+| 2. Dapur | Cetak tiket tanpa harga dari Open Bill. Selesaikan pembayaran dengan nomor antrean yang sama. Uji catatan, logo dan ringkasan di printer 58/80 mm. |
+| 3. Produk | Cek stok barang jadi dan bahan dalam resep, termasuk paket, pengembalian, grosir, tanggal kedaluwarsa, pemindai keyboard dan CSV. |
+| 4. Pegawai | Buat PIN Owner, Supervisor dan Kasir. Uji absensi dan batas akses. Cocokkan modal, transaksi, pelunasan, refund, pengeluaran tunai, mutasi dan kas fisik per shift. |
+| 5. Pelanggan | Uji daftar dan impor, membership, poin, survei, kasbon dengan atau tanpa DP serta pelunasan sebagian. Piutang berkurang tanpa penjualan ganda. |
+| 6. Laporan | Bandingkan periode, waktu sibuk, produk, pegawai, bahan, laba rugi dan piutang. Periksa Excel dan PDF serta pemulihan cadangan di tablet uji. |
+
+## Uji penerimaan dua minggu
+
+Minggu pertama fokus simulasi satu hari kafe, printer dan stok. Minggu kedua fokus audit transaksi, pengujian perangkat, cadangan dan perbaikan. Durasi merupakan target proyek. Hasil build lokal belum membuktikan kompatibilitas perangkat klien.
+
+---
+
+# Arsip spesifikasi 1.0
+
 
 **Spesifikasi produk Android · Versi 1.0 · Kafe Ombra**
 

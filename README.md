@@ -1,6 +1,6 @@
 # Ombra POS
 
-Aplikasi kasir lokal untuk satu tablet. Android 8.0 (API 26) atau lebih baru. Seluruh pemegang tablet dapat melihat laporan dan melakukan refund. Gunakan kunci layar perangkat.
+Aplikasi kasir lokal untuk satu tablet. Android 8.0 (API 26) atau lebih baru. Buat PIN Owner sebelum tablet diserahkan ke kasir. Tanpa akun, pengguna memiliki akses penuh. Gunakan kunci layar perangkat.
 
 ## Mulai berjualan
 
@@ -37,3 +37,19 @@ Gunakan emulator kosong untuk debug. APK rilis dan debug menggunakan ID aplikasi
 Simpan cadangan aplikasi lewat Pengaturan dan salin file ke PC. Pastikan sandi tersimpan. Pasang APK 1.1 di atas rilis 1.0 dengan menyeret APK ke emulator atau menjalankan `adb -s emulator-5554 install -r .\Ombra-POS-1.1.apk` dari folder unduhan. Jika Android menolak tanda tangan, hentikan pemasangan dan periksa varian APK. Menghapus aplikasi akan menghapus data lokal.
 
 Setelah pembaruan, cocokkan jumlah Open Bill, produk dan transaksi dengan versi 1.0. Di Laporan, pilih periode lalu periksa Penjualan bersih, Cash dan QRIS. Refund masuk pada tanggal dana dikembalikan. Open Bill menampilkan tagihan yang masih terbuka saat ini, terpisah dari penjualan periode. Pilih tab Transaksi untuk melihat seluruh baris atau Ekspor untuk menyimpan dan membagikan laporan lengkap.
+
+## Panduan operasional 1.2
+
+**Pemasangan.** Cadangkan data ke PC dan periksa sandi sebelum memperbarui. Seret `releases/Ombra-POS-1.2.apk` ke LDPlayer. Untuk pembaruan selanjutnya, buka `Update-LDPlayer.cmd` dari salinan Git lokal pada branch main. Skrip memerlukan Git, ADB, internet untuk mengambil pembaruan, dan emulator-5554 aktif. Aplikasi kasir sendiri tetap berjalan offline. Skrip tidak menghapus data bila instalasi gagal.
+
+**Akses.** Buka Pegawai, buat Owner dan simpan PIN 6–12 angka di tempat aman. Tambahkan Supervisor atau Kasir. Tekan Kunci saat berganti orang. Owner mengelola akun dan pengaturan. Supervisor dapat mengatur stok, produk, laporan dan refund. Kasir meminta supervisor masuk untuk melakukan refund atau pembatalan. Absensi dan aktivitas tersedia di Pegawai.
+
+**Fitur.** Buka Pengaturan, pilih Fitur, layanan dan pembayaran. Selesaikan pesanan terbuka sebelum mengubah fitur. Aktifkan Shift bila memperbarui versi lama. Pada tablet baru Shift aktif sejak awal. Buka shift, isi modal awal dan catat transfer laci di Kas masuk atau Kas keluar. Catat belanja sekali saja melalui Pengeluaran dengan sumber Kas tunai. Rekonsiliasi menggunakan waktu input shift meski tanggal pengeluaran diubah. Tutup dengan kas fisik aktual.
+
+**Harga.** Pajak produk dan biaya layanan default 0%. Tarif berupa persen bulat. Grosir mengganti harga satuan saat jumlah mencapai batas. Diskon persen memakai nilai terbesar antara diskon kasir dan member. Potongan nominal ditambahkan ke diskon member hingga maksimal subtotal. Penukaran poin mengurangi nilai sebelum pajak dan layanan. Pajak dihitung proporsional terhadap nilai produk setelah potongan. Layanan dikenakan pada dasar yang sama. Pecahan rupiah dibulatkan ke bawah. Konfirmasi tarif dan aturan ini dengan pemilik sebelum digunakan. Laporan penjualan memakai nilai tagihan termasuk pajak dan layanan, estimasi laba mengurangi pajak.
+
+**Produk.** Tambahkan bahan baku di Produk dengan satuan g, ml atau pcs, stok dan modal per satuan. Isi jumlah bahan per sajian pada produk jual. Produk beresep memakai stok bahan. Isi tanggal kedaluwarsa per produk atau bahan. Inventori menampilkan peringatan tujuh hari sebelumnya, tanpa notifikasi latar belakang dan tanpa nomor batch. Arahkan pemindai barcode mode keyboard ke Cari produk, lalu ketuk Tambah. CSV memakai UTF-8 dan pemisah titik koma, tanpa titik koma dalam isi. Unduh templat lewat tombol CSV di Produk atau Pelanggan. Format kolom telepon dan barcode sebagai teks agar nol awal tetap ada. Impor menambah maksimal 2.000 baris. Ekspor katalog hanya berisi data dasar, gunakan cadangan untuk pemulihan lengkap.
+
+**Pesanan.** Antrean dimulai saat Simpan Bill atau pembayaran. Buka Pesanan untuk mengubah status, mencetak tiket dapur dan memeriksa catatan. Tiket dan struk memakai printer Bluetooth yang sama. Logo memakai perintah raster ESC/POS. Tes printer sebelum operasional.
+
+**Pelanggan.** Pilih pelanggan terdaftar sebelum membuat kasbon. DP berupa uang tunai. Catat pelunasan di Pelanggan dengan Cash atau QRIS statis. Transaksi kasbon diakui saat penjualan. Laporan Operasional memisahkan piutang dan arus pembayaran. Refund mengembalikan dana yang telah diterima sesuai metode awal. Proses pengembalian uang secara manual. Poin member dihitung dari dasar sebelum pajak dan layanan saat lunas, satu poin setiap Rp10.000. Penukaran memakai poin tersedia hingga batas tagihan, senilai Rp1.000 per poin. Perubahan kuantitas mereset penukaran. Kasbon tidak menerima penukaran poin. Survei setelah transaksi menggunakan skala 1–5.

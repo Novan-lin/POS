@@ -44,6 +44,10 @@ val screens =
         "Pengeluaran",
         "Laporan",
         "Pengaturan",
+        "Shift",
+        "Pegawai",
+        "Pelanggan",
+        "Pesanan",
     )
 val icons =
     listOf(
@@ -55,6 +59,10 @@ val icons =
         Icons.Default.Edit,
         null,
         Icons.Default.Settings,
+        Icons.Default.Refresh,
+        Icons.Default.Person,
+        Icons.Default.AccountBox,
+        Icons.Default.MoreVert,
     )
 
 class MainActivity : ComponentActivity() {
@@ -203,12 +211,25 @@ fun PairRow(left: String, right: String) {
 @Composable
 fun App(vm: Register) {
     val s = vm.data
+    fun allowed(i: Int) =
+        s != null &&
+            when (i) {
+                1 -> s.has("Open Bill")
+                3,
+                4,
+                6 -> vm.manager
+                7 -> vm.owner
+                8 -> s.has("Shift")
+                10 -> s.has("Pelanggan")
+                11 -> s.has("Dapur") || s.has("Antrean")
+                else -> true
+            }
     var screen by rememberSaveable { mutableIntStateOf(0) }
     var menu by remember { mutableStateOf(false) }
     var cart by rememberSaveable { mutableStateOf(false) }
     var payment by rememberSaveable { mutableStateOf("") }
     fun go(index: Int) {
-        screen = index
+        screen = if (allowed(index)) index else 0
         menu = false
         cart = false
     }
@@ -218,7 +239,15 @@ fun App(vm: Register) {
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 CircularProgressIndicator()
             }
-        else
+        else if (s.staff.isNotEmpty() && s.staff.none { it.name == vm.user && it.enabled }) {
+            LaunchedEffect(Unit) {
+                go(0)
+                payment = ""
+            }
+            SignIn(s, vm)
+        } else if (!allowed(screen)) {
+            LaunchedEffect(screen) { go(0) }
+        } else
             BoxWithConstraints(Modifier.safeDrawingPadding().imePadding()) {
                 val wide = maxWidth >= 840.dp
                 var collapsed by rememberSaveable { mutableStateOf(false) }
@@ -239,69 +268,75 @@ fun App(vm: Register) {
                             28.sp,
                             fontWeight = FontWeight.Black,
                         )
-                        screens.forEachIndexed { i, name ->
-                            if (i == 3 || i == 7)
-                                HorizontalDivider(Modifier.padding(vertical = 8.dp))
-                            Row(
-                                Modifier.fillMaxWidth()
-                                    .heightIn(min = 54.dp)
-                                    .background(
-                                        if (i == screen) Color(0xffd6eee3) else Color.Transparent,
-                                        round,
-                                    )
-                                    .selectable(i == screen) { go(i) }
-                                    .padding(10.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(7.dp),
-                            ) {
-                                val tint = if (i == screen) green else muted
-                                val icon = icons[i]
-                                if (icon != null)
-                                    Icon(
-                                        icon,
-                                        if (labels) null else name,
-                                        tint = tint,
-                                        modifier = Modifier.size(21.dp),
-                                    )
-                                else
-                                    Canvas(
-                                        Modifier.size(21.dp).semantics {
-                                            if (!labels) contentDescription = name
+                        listOf(0, 11, 1, 2, 8, 3, 4, 5, 10, 9, 6, 7)
+                            .filter { allowed(it) }
+                            .forEach { i ->
+                                val name = screens[i]
+                                if (i == 3 || i == 6)
+                                    HorizontalDivider(Modifier.padding(vertical = 8.dp))
+                                Row(
+                                    Modifier.fillMaxWidth()
+                                        .heightIn(min = 54.dp)
+                                        .background(
+                                            if (i == screen) Color(0xffd6eee3)
+                                            else Color.Transparent,
+                                            round,
+                                        )
+                                        .selectable(i == screen) { go(i) }
+                                        .padding(10.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(7.dp),
+                                ) {
+                                    val tint = if (i == screen) green else muted
+                                    val icon = icons[i]
+                                    if (icon != null)
+                                        Icon(
+                                            icon,
+                                            if (labels) null else name,
+                                            tint = tint,
+                                            modifier = Modifier.size(21.dp),
+                                        )
+                                    else
+                                        Canvas(
+                                            Modifier.size(21.dp).semantics {
+                                                if (!labels) contentDescription = name
+                                            }
+                                        ) {
+                                            listOf(.42f, .88f, .64f).forEachIndexed { column, height
+                                                ->
+                                                drawRect(
+                                                    tint,
+                                                    topLeft =
+                                                        androidx.compose.ui.geometry.Offset(
+                                                            size.width * (.06f + .32f * column),
+                                                            size.height * (.94f - height),
+                                                        ),
+                                                    size =
+                                                        androidx.compose.ui.geometry.Size(
+                                                            size.width * .23f,
+                                                            size.height * height,
+                                                        ),
+                                                )
+                                            }
                                         }
-                                    ) {
-                                        listOf(.42f, .88f, .64f).forEachIndexed { column, height ->
-                                            drawRect(
-                                                tint,
-                                                topLeft =
-                                                    androidx.compose.ui.geometry.Offset(
-                                                        size.width * (.06f + .32f * column),
-                                                        size.height * (.94f - height),
-                                                    ),
-                                                size =
-                                                    androidx.compose.ui.geometry.Size(
-                                                        size.width * .23f,
-                                                        size.height * height,
-                                                    ),
-                                            )
-                                        }
-                                    }
-                                if (labels)
-                                    Text(
-                                        name,
-                                        Modifier.weight(1f),
-                                        if (i == screen) forest else ink,
-                                        14.sp,
-                                        fontWeight =
-                                            if (i == screen) FontWeight.Bold else FontWeight.Medium,
-                                    )
-                                if (labels && i == 1 && s.open.isNotEmpty())
-                                    Text(
-                                        s.open.size.toString(),
-                                        color = green,
-                                        fontWeight = FontWeight.Bold,
-                                    )
+                                    if (labels)
+                                        Text(
+                                            name,
+                                            Modifier.weight(1f),
+                                            if (i == screen) forest else ink,
+                                            14.sp,
+                                            fontWeight =
+                                                if (i == screen) FontWeight.Bold
+                                                else FontWeight.Medium,
+                                        )
+                                    if (labels && i == 1 && s.open.isNotEmpty())
+                                        Text(
+                                            s.open.size.toString(),
+                                            color = green,
+                                            fontWeight = FontWeight.Bold,
+                                        )
+                                }
                             }
-                        }
                     }
                 }
                 Row(Modifier.fillMaxSize()) {
@@ -319,6 +354,15 @@ fun App(vm: Register) {
                                     Icon(Icons.Default.Menu, "Menu")
                                 }
                             Title(if (cart && !wide) "Keranjang" else screens[screen])
+                            if (screen == 0 && s.has("Shift") && s.activeShift == null)
+                                TextButton({ go(8) }) { Text("Buka shift") }
+                            if (s.staff.isNotEmpty())
+                                TextButton({ vm.logout() }, Modifier.weight(1f)) {
+                                    Text(
+                                        if (wide) "${vm.actor.take(16)} · Kunci" else "Kunci",
+                                        maxLines = 1,
+                                    )
+                                }
                             if (screen == 0 && wide && !fullNav && s.open.isNotEmpty()) {
                                 Spacer(Modifier.weight(1f))
                                 TextButton({ go(1) }) { Text("Open Bill (${s.open.size})") }
@@ -349,6 +393,10 @@ fun App(vm: Register) {
                             5 -> Expenses(s, vm)
                             6 -> Reports(s, vm) { go(1) }
                             7 -> Settings(s, vm)
+                            8 -> Shifts(s, vm)
+                            9 -> Team(s, vm)
+                            10 -> Customers(s, vm)
+                            11 -> Kitchen(s, vm)
                         }
                     }
                     if (wide && screen == 0) {
@@ -381,6 +429,8 @@ fun App(vm: Register) {
                     Popup("Transaksi berhasil", { vm.receipt = null }) {
                         Detail(b)
                         PrintButton(vm, s.shop, b)
+                        if (s.has("Dapur")) PrintButton(vm, s.shop, b, true)
+                        if (s.has("Survei")) Survey(b, vm)
                         Action("Transaksi Baru") { vm.receipt = null }
                     }
                 }
@@ -406,17 +456,33 @@ fun ColumnScope.Catalog(s: Store, vm: Register, manage: () -> Unit) {
     var query by rememberSaveable { mutableStateOf("") }
     var group by rememberSaveable { mutableStateOf("Semua") }
     Field("Cari produk", query) { query = it }
+    if (s.has("Barcode") && query.isNotBlank())
+        s.items
+            .firstOrNull {
+                it.barcode == query &&
+                    it.active &&
+                    it.unit.isEmpty() &&
+                    (s.has("Paket") || it.parts.isEmpty())
+            }
+            ?.let { p ->
+                Button({ vm.edit({ query = "" }) { it.add(p) } }) { Text("Tambah ${p.name}") }
+            }
     Options(listOf("Semua") + s.shop.groups, group) { group = it }
     val found =
         s.items.filter {
-            it.active && (group == "Semua" || it.group == group) && it.name.contains(query, true)
+            it.active &&
+                it.unit.isEmpty() &&
+                (s.has("Paket") || it.parts.isEmpty()) &&
+                (group == "Semua" || it.group == group) &&
+                (it.name.contains(query, true) || s.has("Barcode") && it.barcode == query)
         }
     val scroll = rememberLazyListState()
     LaunchedEffect(query, group) { scroll.scrollToItem(0) }
     LazyColumn(Modifier.weight(1f), state = scroll) {
         if (found.isEmpty())
             item {
-                if (s.items.none { it.active }) Action("Tambah produk", onClick = manage)
+                if (vm.manager && s.items.none { it.active && it.unit.isEmpty() })
+                    Action("Tambah produk", onClick = manage)
                 else
                     TextButton({
                         query = ""

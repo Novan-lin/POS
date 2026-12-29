@@ -1,0 +1,182 @@
+package id.ombra.pos
+
+import java.security.MessageDigest
+import javax.crypto.SecretKeyFactory
+import javax.crypto.spec.PBEKeySpec
+import kotlinx.serialization.Serializable
+
+@Serializable
+data class Staff(
+    val name: String,
+    val role: String,
+    val salt: String,
+    val hash: ByteArray,
+    val enabled: Boolean = true,
+) {
+    fun matches(pin: String) = MessageDigest.isEqual(hash, pinHash(pin, salt))
+
+    override fun equals(other: Any?) =
+        other is Staff &&
+            salt == other.salt &&
+            hash.contentEquals(other.hash) &&
+            enabled == other.enabled &&
+            name == other.name &&
+            role == other.role
+
+    override fun hashCode() = salt.hashCode()
+}
+
+fun pinHash(pin: String, salt: String): ByteArray {
+    require(pin.length in 6..12 && pin.all { it in '0'..'9' }) { "PIN harus 6–12 angka" }
+    return SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256")
+        .generateSecret(PBEKeySpec(pin.toCharArray(), salt.toByteArray(), 210000, 256))
+        .encoded
+}
+
+@Serializable data class LogEntry(val who: String, val event: String, val time: String = now())
+
+@Serializable
+data class Movement(val amount: Long, val note: String, val who: String, val time: String = now())
+
+@Serializable
+data class Shift(
+    val who: String,
+    val initial: Long,
+    val start: String = now(),
+    val id: String = uid(),
+    val moves: List<Movement> = emptyList(),
+    val close: String = "",
+    val actual: Long? = null,
+    val closer: String = "",
+)
+
+@Serializable
+data class Customer(
+    val name: String,
+    val phone: String,
+    val member: Boolean = false,
+    val id: String = uid(),
+)
+
+@Serializable
+data class Settlement(
+    val amount: Long,
+    val method: String,
+    val time: String,
+    val shift: String,
+    val staff: String,
+)
+
+@Serializable
+data class Rules(
+    val features: Set<String> =
+        setOf(
+            "Antrean",
+            "Dapur",
+            "Diskon",
+            "Pelanggan",
+            "Barcode",
+            "Resep",
+            "Kedaluwarsa",
+            "Grosir",
+            "Membership",
+            "Kasbon",
+            "Survei",
+            "Pajak",
+            "Layanan",
+            "Takeaway",
+            "QRIS",
+            "Paket",
+            "Open Bill",
+            "Absensi",
+        ),
+    val dine: Int = 0,
+    val take: Int = 0,
+    val member: Int = 0,
+    val cashLabel: String = "Tunai",
+    val qrLabel: String = "QR statis",
+)
+
+fun Store.has(feature: String) = feature in rules.features
+
+fun Store.log(who: String, event: String) = copy(logs = listOf(LogEntry(who, event)) + logs)
+
+fun Store.startShift(who: String, amount: Long): Store {
+    require(has("Shift") && activeShift == null && amount >= 0) { "Periksa status shift" }
+    return copy(shifts = listOf(Shift(who, amount)) + shifts).log(who, "Buka shift")
+}
+
+fun Store.closeShift(who: String, actual: Long): Store {
+    val shift = requireNotNull(activeShift)
+    require(actual >= 0)
+    return copy(
+            shifts =
+                listOf(shift.copy(close = now(), actual = actual, closer = who)) + shifts.drop(1)
+        )
+        .log(who, "Tutup shift")
+}
+
+fun Store.expected(s: Shift) =
+    s.initial + s.moves.sumOf { it.amount } -
+        expenses.filter { it.shift == s.id }.sumOf { it.amount } +
+        history.sumOf { b ->
+            b.collections.filter { it.shift == s.id && it.method == "Cash" }.sumOf { it.amount } -
+                (if (b.refundShift == s.id)
+                    if (b.method == "Cash") b.total
+                    else b.collections.filter { it.method == "Cash" }.sumOf { it.amount }
+                else 0L)
+        }
+
+fun Store.points(id: String) =
+    history
+        .filter {
+            it.client == id && it.reversed.isBlank() && it.paid.isNotBlank() && it.balance == 0L
+        }
+        .sumOf { it.earned - it.used }
+
+fun Store.collect(id: String, amount: Long, method: String, who: String): Store {
+    val b = history.first { it.id == id }
+    require(
+        b.method == "Kasbon" &&
+            amount in 1..b.balance &&
+            b.reversed.isEmpty() &&
+            method in listOf("Cash", "QRIS")
+    ) {
+        "Periksa sisa tagihan"
+    }
+    val c = Settlement(amount, method, now(), shiftId(), who)
+    return copy(
+            history =
+                history.map { if (it.id == id) b.copy(collections = b.collections + c) else it }
+        )
+        .log(who, "Pelunasan #${b.number} ${money(amount)}")
+}
+
+fun Store.shiftId(): String {
+    require(!has("Shift") || activeShift != null) { "Buka shift dahulu" }
+    return activeShift?.id.orEmpty()
+}
+
+fun Store.numbered(b: Bill): Bill {
+    if (!has("Antrean") || b.queue > 0) return b.copy(tracked = b.tracked || has("Dapur"))
+    val today = now().take(10)
+    return b.copy(
+        queue =
+            1 + ((history + open).filter { it.queueDate == today }.maxOfOrNull { it.queue } ?: 0),
+        queueDate = today,
+        tracked = true,
+    )
+}
+
+fun Store.service(takeaway: Boolean) =
+    if (!has("Layanan")) 0 else if (takeaway) rules.take else rules.dine
+
+fun Bill.breakdown() =
+    listOf(
+            "Subtotal" to subtotal,
+            "Diskon" to -discount,
+            "Poin" to -used * 1000L,
+            "Pajak" to tax,
+            "Layanan" to serviceFee,
+        )
+        .filter { it.second != 0L }

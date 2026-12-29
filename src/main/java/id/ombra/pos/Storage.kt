@@ -33,7 +33,7 @@ abstract class Ledger : RoomDatabase() {
 
     fun read(): Store {
         val sections = pages().all().groupBy { it.section }
-        if (sections.isEmpty()) return Store()
+        if (sections.isEmpty()) return Store(rules = Rules(features = Rules().features + "Shift"))
         fun readSection(name: String): String {
             val data = java.io.ByteArrayOutputStream()
             sections.getValue(name).forEachIndexed { index, row ->
@@ -42,20 +42,25 @@ abstract class Ledger : RoomDatabase() {
             }
             return data.toString("UTF-8")
         }
-        return storeJson.decodeFromString<Store>(readSection("current")).copy(
-            history = storeJson.decodeFromString(readSection("history")),
-            changes = storeJson.decodeFromString(readSection("changes")),
-            expenses = storeJson.decodeFromString(readSection("expenses"))
-        )
+        return storeJson
+            .decodeFromString<Store>(readSection("current"))
+            .copy(
+                history = storeJson.decodeFromString(readSection("history")),
+                changes = storeJson.decodeFromString(readSection("changes")),
+                expenses = storeJson.decodeFromString(readSection("expenses")),
+            )
     }
 
     fun save(previous: Store, store: Store) {
         // Cart taps should not rewrite years of completed sales.
         runInTransaction {
             val initial = pages().count() == 0
-            write("current", storeJson.encodeToString(store.copy(
-                history = emptyList(), changes = emptyList(), expenses = emptyList()
-            )))
+            write(
+                "current",
+                storeJson.encodeToString(
+                    store.copy(history = emptyList(), changes = emptyList(), expenses = emptyList())
+                ),
+            )
             if (initial || previous.history !== store.history)
                 write("history", storeJson.encodeToString(store.history))
             if (initial || previous.changes !== store.changes)
@@ -70,7 +75,10 @@ abstract class Ledger : RoomDatabase() {
         val chunk = 256 * 1024
         var index = 0
         for (start in bytes.indices step chunk) {
-            pages().put(Page(name, index++, bytes.copyOfRange(start, minOf(start + chunk, bytes.size))))
+            pages()
+                .put(
+                    Page(name, index++, bytes.copyOfRange(start, minOf(start + chunk, bytes.size)))
+                )
         }
         pages().trim(name, index)
     }
@@ -92,6 +100,27 @@ class Register(app: Application) : AndroidViewModel(app) {
     private val mutex = Mutex()
     var data by mutableStateOf<Store?>(null)
         private set
+
+    var user by mutableStateOf("")
+    val actor
+        get() = user.ifEmpty { "Owner" }
+
+    val owner
+        get() =
+            data?.staff?.let {
+                it.isEmpty() || it.any { u -> u.enabled && u.name == user && u.role == "Owner" }
+            } == true
+
+    val manager
+        get() =
+            owner ||
+                data?.staff?.any { it.enabled && it.name == user && it.role == "Supervisor" } ==
+                    true
+
+    fun logout() {
+        user = ""
+        receipt = null
+    }
 
     var message by mutableStateOf("")
     var receipt by mutableStateOf<Bill?>(null)

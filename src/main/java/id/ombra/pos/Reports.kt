@@ -16,6 +16,32 @@ fun report(s: Store, start: String, end: String): Map<String, Rows> {
     val gross = sales.sumOf { it.total }
     val refund = refunds.sumOf { it.total }
     val net = gross - refund
+    val taxes = sales.sumOf { it.tax } - refunds.sumOf { it.tax }
+    val service = sales.sumOf { it.serviceFee } - refunds.sumOf { it.serviceFee }
+    val discounts = sales.sumOf { it.subtotal - it.base } - refunds.sumOf { it.subtotal - it.base }
+    val cashEvents =
+        s.history
+            .filter { it.paid.isNotBlank() }
+            .flatMap { b ->
+                val receipts =
+                    b.collections.ifEmpty {
+                        if (b.method == "Kasbon") emptyList()
+                        else listOf(Settlement(b.total, b.method, b.paid, "", b.staff))
+                    }
+                receipts.map { b to it } +
+                    if (b.reversed != "")
+                        receipts.map { b to it.copy(time = b.reversed, amount = -it.amount) }
+                    else emptyList()
+            }
+            .filter { within(it.second.time) }
+            .sortedByDescending { it.second.time }
+    val trend = (sales.map { it.paid to it.total } + refunds.map { it.reversed to -it.total })
+    fun totals(title: String, key: (String) -> String): Rows =
+        listOf(listOf(title, "Penjualan bersih")) +
+            trend
+                .groupBy { key(it.first) }
+                .toSortedMap()
+                .map { (k, v) -> listOf(k, v.sumOf { it.second }) }
     val costs = expenses.filterNot { it.purchase }.sumOf { it.amount }
     val missing = mutableSetOf<String>()
     fun cost(b: Bill, returned: Boolean) =
@@ -31,7 +57,14 @@ fun report(s: Store, start: String, end: String): Map<String, Rows> {
     val summary: Rows =
         listOf(
             listOf("Periode", "$start hingga $end"),
-            listOf("Transaksi lunas", sales.size),
+            listOf(
+                "Transaksi lunas",
+                sales.count { b ->
+                    b.method != "Kasbon" ||
+                        b.collections.filter { it.time.take(10) <= end }.sumOf { it.amount } ==
+                            b.total
+                },
+            ),
             listOf("Penjualan kotor", gross),
             listOf("Refund", refund),
             listOf("Penjualan bersih", net),
@@ -67,8 +100,7 @@ fun report(s: Store, start: String, end: String): Map<String, Rows> {
             listOf("Cash", "QRIS").map { method ->
                 listOf(
                     method,
-                    sales.filter { it.method == method }.sumOf { it.total } -
-                        refunds.filter { it.method == method }.sumOf { it.total },
+                    cashEvents.filter { it.second.method == method }.sumOf { it.second.amount },
                 )
             },
         "Pengeluaran" to
@@ -81,9 +113,68 @@ fun report(s: Store, start: String, end: String): Map<String, Rows> {
                 listOf("HPP tercatat", hpp),
                 listOf(
                     "Estimasi laba",
-                    if (missing.isEmpty()) net - costs - hpp else "Belum lengkap",
+                    if (missing.isEmpty()) net - costs - hpp - taxes else "Belum lengkap",
                 ),
+                listOf("Pajak terutang neto", taxes),
+                listOf("Layanan neto (termasuk)", service),
+                listOf("Diskon dan poin neto", discounts),
             ) + missing.map { listOf("Modal belum diisi", it) },
+        "Harian" to totals("Tanggal") { it.take(10) },
+        "Bulanan" to totals("Bulan") { it.take(7) },
+        "Jam" to totals("Jam") { it.drop(11).take(2) + ":00" },
+        "Kasir" to
+            (listOf(listOf("Kasir", "Transaksi", "Nilai penjualan")) +
+                sales
+                    .groupBy { it.staff.ifBlank { "Lama" } }
+                    .map { (name, bills) -> listOf(name, bills.size, bills.sumOf { it.total }) }),
+        "Piutang" to
+            (listOf(listOf("Nomor", "Pelanggan", "Sisa akhir periode")) +
+                s.history
+                    .filter {
+                        it.method == "Kasbon" &&
+                            it.paid.take(10) <= end &&
+                            (it.reversed.isEmpty() || it.reversed.take(10) > end)
+                    }
+                    .map { b ->
+                        listOf(
+                            b.number,
+                            b.customer,
+                            b.total -
+                                b.collections.filter { it.time.take(10) <= end }.sumOf { it.amount },
+                        )
+                    }
+                    .filter { it.last() != 0L }),
+        "Arus pembayaran" to
+            (listOf(listOf("Waktu", "Nomor", "Metode", "Diterima")) +
+                cashEvents.map { (b, c) -> listOf(c.time, b.number, c.method, c.amount) }),
+        "Survei" to
+            (listOf(listOf("Waktu", "Nomor", "Nilai dari 5")) +
+                sales.filter { it.rating > 0 }.map { listOf(it.paid, it.number, it.rating) }),
+        "Bahan" to
+            (listOf(listOf("Bahan", "Satuan", "Terpakai")) +
+                s.items
+                    .filter { it.unit != "" }
+                    .map { p ->
+                        listOf(
+                            p.name,
+                            p.unit,
+                            sales.sumOf { it.needs[p.id] ?: 0 } -
+                                refunds.filter { p.id in it.returned }.sumOf { it.needs[p.id] ?: 0 },
+                        )
+                    }),
+        "Shift" to
+            (listOf(listOf("Mulai", "Pegawai", "Seharusnya", "Aktual", "Selisih")) +
+                s.shifts
+                    .filter { within(it.start) }
+                    .map {
+                        listOf(
+                            it.start,
+                            it.who,
+                            s.expected(it),
+                            it.actual ?: "Aktif",
+                            it.actual?.minus(s.expected(it)) ?: "—",
+                        )
+                    }),
     )
 }
 

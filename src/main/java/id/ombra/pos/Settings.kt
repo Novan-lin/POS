@@ -26,27 +26,44 @@ private fun canPrint(c: Context) =
     Build.VERSION.SDK_INT < 31 ||
         c.checkSelfPermission(CONNECT) == PackageManager.PERMISSION_GRANTED
 
-fun receiptText(shop: Shop, b: Bill?): String = buildString {
+fun receiptText(shop: Shop, b: Bill?, kitchen: Boolean = false): String = buildString {
     fun line(value: String) {
         val safe = value.filter { it.code in 32..126 }
         safe.chunked(shop.width).forEach { appendLine(it) }
     }
     line(shop.name)
-    line(shop.address)
+    if (!kitchen) line(shop.address) else line("TIKET DAPUR")
     line("-".repeat(shop.width))
     if (b == null) line("Tes cetak Ombra POS")
     else {
-        line("#${b.number} ${b.paid}")
+        line("#${b.number} ${b.paid.ifBlank{b.opened}}")
+        if (b.queue > 0) line("Antrean ${b.ticket}")
+        if (b.staff.isNotEmpty()) line("Kasir: ${b.staff}")
         line(b.customer)
         line(if (b.takeaway) "Takeaway" else "Dine In")
         if (b.reversed.isNotBlank()) line("REFUND ${b.reversed}")
         b.lines.forEach {
-            line(it.name)
-            line("${it.qty} x ${money(it.price)} = ${money(it.amount)}")
+            if (kitchen) line("${it.qty} x ${it.name}")
+            else if (shop.compact) line("${it.qty} x ${it.name} ${money(it.amount)}")
+            else {
+                line(it.name)
+                line("${it.qty} x ${money(it.unitPrice)} = ${money(it.amount)}")
+            }
         }
         line(b.note)
         line("-".repeat(shop.width))
+        if (kitchen) {
+            append("\n\n\n")
+            return@buildString
+        }
+        if (b.total != b.subtotal || b.tax > 0 || b.serviceFee > 0)
+            b.breakdown().forEach { line("${it.first} ${money(it.second)}") }
         line("Total ${b.method} ${money(b.total)}")
+        if (b.label.isNotBlank()) line(b.label)
+        if (b.method == "Kasbon") {
+            line("Dibayar ${money(b.collections.sumOf{it.amount})}")
+            line("Sisa ${money(b.balance)}")
+        }
         if (b.method == "Cash") {
             line("Diterima ${money(b.received)}")
             line("Kembali ${money(b.received-b.total)}")
@@ -58,7 +75,7 @@ fun receiptText(shop: Shop, b: Bill?): String = buildString {
 
 @Suppress("MissingPermission")
 @Composable
-fun PrintButton(vm: Register, shop: Shop, b: Bill?) {
+fun PrintButton(vm: Register, shop: Shop, b: Bill?, kitchen: Boolean = false) {
     val c = LocalContext.current
     var busy by remember { mutableStateOf(false) }
     OutlinedButton(
@@ -76,7 +93,10 @@ fun PrintButton(vm: Register, shop: Shop, b: Bill?) {
                         device.createRfcommSocketToServiceRecord(serial).use { socket ->
                             socket.connect()
                             socket.outputStream.write(
-                                byteArrayOf(27, 64) + receiptText(shop, b).toByteArray()
+                                byteArrayOf(27, 64) +
+                                    (if (!kitchen) android.util.Base64.decode(shop.logo, 0)
+                                    else byteArrayOf()) +
+                                    receiptText(shop, b, kitchen).toByteArray()
                             )
                             socket.outputStream.flush()
                         }
@@ -84,7 +104,7 @@ fun PrintButton(vm: Register, shop: Shop, b: Bill?) {
                     vm.message = "Struk dikirim"
                 } catch (e: Exception) {
                     vm.message =
-                        if (b == null) "Periksa printer dan izin Bluetooth"
+                        if (b == null || kitchen) "Periksa printer dan izin Bluetooth"
                         else
                             "Pembayaran tersimpan. Sambungkan printer di Pengaturan untuk mencetak ulang."
                 } finally {
@@ -95,7 +115,7 @@ fun PrintButton(vm: Register, shop: Shop, b: Bill?) {
         Modifier.fillMaxWidth(),
         enabled = !busy,
     ) {
-        Text(if (b == null) "Cetak uji" else "Cetak Struk")
+        Text(if (b == null) "Cetak uji" else if (kitchen) "Cetak tiket dapur" else "Cetak struk")
     }
 }
 
@@ -124,7 +144,12 @@ fun Settings(s: Store, vm: Register) {
             if (it) paired() else vm.message = "Izinkan akses Bluetooth untuk mencetak"
         }
     Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = gap) {
+        Modules(s, vm)
         Title("Profil dan struk", 18)
+        Toggle("Ringkas struk", shop.compact) { v ->
+            vm.edit { it.copy(shop = it.shop.copy(compact = v)) }
+        }
+        Logo(shop, vm)
         Field("Nama usaha", name) { name = it }
         Field("Alamat", address) { address = it }
         Field("Penutup struk", footer) { footer = it }
@@ -248,6 +273,7 @@ fun BackupControls(s: Store, vm: Register) {
                     }
                     vm.edit({
                         snapshot = null
+                        vm.logout()
                         vm.message = "Data dipulihkan"
                     }) {
                         check(it == s)
@@ -256,5 +282,81 @@ fun BackupControls(s: Store, vm: Register) {
                 }
             }
         }
+    }
+}
+
+@Composable
+fun Logo(shop: Shop, vm: Register) {
+    val resolver = LocalContext.current.contentResolver
+    val pick =
+        rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+            if (uri != null)
+                vm.task {
+                    val code =
+                        withContext(Dispatchers.IO) {
+                            val opts =
+                                android.graphics.BitmapFactory.Options().apply {
+                                    inJustDecodeBounds = true
+                                    inSampleSize = 1
+                                }
+                            resolver.openInputStream(uri)?.use {
+                                android.graphics.BitmapFactory.decodeStream(it, null, opts)
+                            }
+                            require(opts.outWidth in 1..12000 && opts.outHeight in 1..12000) {
+                                "Pilih gambar lebih kecil"
+                            }
+                            opts.inJustDecodeBounds = false
+                            while (
+                                maxOf(opts.outWidth, opts.outHeight) / opts.inSampleSize > 512
+                            ) opts.inSampleSize *= 2
+                            val img =
+                                requireNotNull(
+                                    resolver.openInputStream(uri)?.use {
+                                        android.graphics.BitmapFactory.decodeStream(it, null, opts)
+                                    }
+                                )
+                            val scale = minOf(192f / img.width, 112f / img.height)
+                            val w = (img.width * scale).toInt().coerceAtLeast(1)
+                            val h = (img.height * scale).toInt().coerceAtLeast(1)
+                            val resized =
+                                android.graphics.Bitmap.createScaledBitmap(img, w, h, true)
+                            val stride = (w + 7) / 8
+                            val bytes = ByteArray(stride * h)
+                            for (y in 0 until h) for (x in 0 until w) {
+                                val pixel = resized.getPixel(x, y)
+                                if (
+                                    android.graphics.Color.alpha(pixel) > 128 &&
+                                        android.graphics.Color.luminance(pixel) < 0.5f
+                                ) {
+                                    val i = y * stride + x / 8
+                                    bytes[i] = (bytes[i].toInt() or (128 shr (x % 8))).toByte()
+                                }
+                            }
+                            android.util.Base64.encodeToString(
+                                byteArrayOf(
+                                    27,
+                                    97,
+                                    1,
+                                    29,
+                                    118,
+                                    48,
+                                    0,
+                                    stride.toByte(),
+                                    0,
+                                    h.toByte(),
+                                    0,
+                                ) + bytes + byteArrayOf(10, 27, 97, 0),
+                                2,
+                            )
+                        }
+                    vm.edit { it.copy(shop = it.shop.copy(logo = code)) }
+                }
+        }
+    Row {
+        TextButton({ pick.launch("image/*") }) { Text("Pilih logo struk") }
+        if (shop.logo != "")
+            TextButton({ vm.edit { it.copy(shop = it.shop.copy(logo = "")) } }) {
+                Text("Hapus logo")
+            }
     }
 }

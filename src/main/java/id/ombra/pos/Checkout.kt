@@ -14,17 +14,28 @@ fun ColumnScope.Cart(s: Store, vm: Register, pay: () -> Unit) {
     val b = s.draft
     var confirm by remember { mutableStateOf(false) }
     var notes by remember { mutableStateOf(false) }
-    var name by rememberSaveable(b.id) { mutableStateOf(b.customer) }
+    var name by rememberSaveable(b.id, b.client) { mutableStateOf(b.customer) }
     LazyColumn(Modifier.weight(1f), verticalArrangement = gap) {
         item {
-            Field("Nama pelanggan", name) { text ->
-                name = text
-                vm.edit { it.copy(draft = it.draft.copy(customer = text)) }
-            }
-            Options(listOf("Dine In", "Takeaway"), if (b.takeaway) "Takeaway" else "Dine In") { mode
-                ->
-                vm.edit { it.copy(draft = it.draft.copy(takeaway = mode == "Takeaway")) }
-            }
+            if (s.has("Pelanggan")) ClientButton(s, vm)
+            if (b.client.isEmpty())
+                Field("Nama pelanggan", name) { text ->
+                    name = text
+                    vm.edit { it.copy(draft = it.draft.copy(customer = text)) }
+                }
+            if (s.has("Takeaway"))
+                Options(listOf("Dine In", "Takeaway"), if (b.takeaway) "Takeaway" else "Dine In") {
+                    mode ->
+                    vm.edit {
+                        it.copy(
+                            draft =
+                                it.draft.copy(
+                                    takeaway = mode == "Takeaway",
+                                    service = it.service(mode == "Takeaway"),
+                                )
+                        )
+                    }
+                }
         }
         if (b.lines.isEmpty())
             item {
@@ -38,7 +49,7 @@ fun ColumnScope.Cart(s: Store, vm: Register, pay: () -> Unit) {
             HorizontalDivider()
             PairRow(line.name, money(line.amount))
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(money(line.price), Modifier.weight(1f), color = muted)
+                Text(money(line.unitPrice), Modifier.weight(1f), color = muted)
                 for (delta in listOf(-1, 1)) {
                     TextButton(
                         {
@@ -56,6 +67,11 @@ fun ColumnScope.Cart(s: Store, vm: Register, pay: () -> Unit) {
             }
         }
         item {
+            if (b.lines.isNotEmpty()) {
+                if (s.has("Diskon")) Discount(s, vm)
+                if (b.total != b.subtotal || b.tax > 0 || b.serviceFee > 0)
+                    b.breakdown().forEach { PairRow(it.first, money(it.second)) }
+            }
             TextButton({ notes = true }) { Text(b.note.ifBlank { "+ Tambah catatan" }) }
             if (b.lines.isNotEmpty() || b.customer.isNotEmpty() || b.note.isNotEmpty())
                 TextButton({ confirm = true }) {
@@ -72,14 +88,15 @@ fun ColumnScope.Cart(s: Store, vm: Register, pay: () -> Unit) {
         Title(money(b.total), 24)
     }
     Row(horizontalArrangement = gap) {
-        OutlinedButton(
-            { vm.edit { it.saveBill() } },
-            Modifier.weight(1f).heightIn(min = 52.dp),
-            enabled = b.lines.isNotEmpty(),
-            shape = round,
-        ) {
-            Text("Simpan Bill")
-        }
+        if (s.has("Open Bill"))
+            OutlinedButton(
+                { vm.edit { it.saveBill() } },
+                Modifier.weight(1f).heightIn(min = 52.dp),
+                enabled = b.lines.isNotEmpty(),
+                shape = round,
+            ) {
+                Text("Simpan Bill")
+            }
         Box(Modifier.weight(1f)) { Action("Bayar", b.lines.isNotEmpty(), pay) }
     }
     if (confirm)
@@ -109,21 +126,39 @@ fun Payment(s: Store, vm: Register, mode: String, select: (String) -> Unit) {
         Title(money(b.total), 28)
         if (mode == "Pilih metode") {
             Row(horizontalArrangement = gap) {
-                listOf("Cash", "QRIS").forEach { method ->
-                    OutlinedButton(
-                        { select(method) },
-                        Modifier.weight(1f).heightIn(min = 76.dp),
-                        shape = round,
-                    ) {
-                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            Title(method, 18)
-                            Text(if (method == "Cash") "Tunai" else "QR statis", fontSize = 13.sp)
+                listOf("Cash", "QRIS")
+                    .filter { it == "Cash" || s.has("QRIS") }
+                    .forEach { method ->
+                        OutlinedButton(
+                            { select(method) },
+                            Modifier.weight(1f).heightIn(min = 76.dp),
+                            shape = round,
+                        ) {
+                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                Title(method, 18)
+                                Text(
+                                    if (method == "Cash") s.rules.cashLabel else s.rules.qrLabel,
+                                    fontSize = 13.sp,
+                                )
+                            }
                         }
                     }
-                }
             }
+            if (s.has("Kasbon"))
+                TextButton(
+                    { select("Kasbon") },
+                    enabled = b.client.isNotBlank() && b.used == 0L && b.total > 0,
+                ) {
+                    Text(
+                        if (b.client.isBlank()) "Pilih pelanggan untuk kasbon"
+                        else if (b.used > 0) "Lepas poin untuk kasbon" else "Kasbon / DP tunai"
+                    )
+                }
         } else {
-            if (mode == "Cash") {
+            if (mode == "Kasbon") {
+                Field("Uang muka tunai (opsional)", amount, true) { amount = it }
+                PairRow("Sisa piutang", money(b.total - cash))
+            } else if (mode == "Cash") {
                 PairRow("Uang diterima", money(cash))
                 Row(Modifier.horizontalScroll(rememberScrollState())) {
                     TextButton({ amount = b.total.toString() }) { Text("Uang Pas") }
@@ -158,13 +193,15 @@ fun Payment(s: Store, vm: Register, mode: String, select: (String) -> Unit) {
             } else Text("Periksa pembayaran di aplikasi merchant.")
             Action(
                 if (mode == "Cash") "Selesaikan Pembayaran" else "Transaksi Selesai",
-                mode == "QRIS" || cash >= b.total,
+                mode == "QRIS" || (if (mode == "Kasbon") cash < b.total else cash >= b.total),
             ) {
                 vm.edit({
                     vm.receipt = vm.data!!.history.first()
                     select("")
                 }) {
-                    it.pay(b.id, mode, if (mode == "Cash") cash else b.total)
+                    require(it.draft == b) { "Pesanan berubah, periksa ulang" }
+                    it.pay(b.id, mode, if (mode == "QRIS") b.total else cash, vm.actor)
+                        .log(vm.actor, "$mode #${b.number}")
                 }
             }
             TextButton({
@@ -179,6 +216,7 @@ fun Payment(s: Store, vm: Register, mode: String, select: (String) -> Unit) {
 
 @Composable
 fun Detail(b: Bill) {
+    if (b.queue > 0) Title("Antrean ${b.ticket}", 18)
     Text("#${b.number}  ${b.customer}  •  " + if (b.takeaway) "Takeaway" else "Dine In")
     Text(b.paid.ifEmpty { b.opened })
     b.lines.forEach { line ->
@@ -187,6 +225,13 @@ fun Detail(b: Bill) {
             Text(line.parts.joinToString { "${it.qty} × ${it.name}" }, color = muted)
     }
     if (b.note.isNotEmpty()) Text(b.note)
+    if (b.staff != "") Text("Kasir · ${b.staff}")
+    if (b.total != b.subtotal || b.tax > 0 || b.serviceFee > 0)
+        b.breakdown().forEach { PairRow(it.first, money(it.second)) }
+    if (b.method == "Kasbon") {
+        b.collections.forEach { PairRow("${it.time} · ${it.method}", money(it.amount)) }
+        PairRow("Sisa tagihan", money(b.balance))
+    }
     PairRow("Total ${b.method}", money(b.total))
     if (b.method == "Cash") {
         PairRow("Uang diterima", money(b.received))
@@ -212,7 +257,7 @@ fun Orders(s: Store, vm: Register, open: Boolean, resume: () -> Unit) {
             Field("Cari nama atau nomor", query) { query = it }
             if (!open) {
                 Field("Tanggal YYYY-MM-DD", date) { date = it }
-                Options(listOf("Semua", "Cash", "QRIS"), method) { method = it }
+                Options(listOf("Semua", "Cash", "QRIS", "Kasbon"), method) { method = it }
             }
         }
         if (orders.isEmpty()) item { Text("Belum ada transaksi yang cocok") }
@@ -252,7 +297,8 @@ fun Orders(s: Store, vm: Register, open: Boolean, resume: () -> Unit) {
                     }
                 }
             else if (b.paid.isNotBlank()) PrintButton(vm, s.shop, b)
-            if (b.reversed.isEmpty()) {
+            if (s.has("Dapur") && b.reversed.isEmpty()) PrintButton(vm, s.shop, b, true)
+            if (b.reversed.isEmpty() && vm.manager) {
                 val label = if (open) "Batalkan bill" else "Refund penuh"
                 if (!reverse) TextButton({ reverse = true }) { Text(label) }
                 else {
@@ -271,9 +317,14 @@ fun Orders(s: Store, vm: Register, open: Boolean, resume: () -> Unit) {
                             }
                         }
                     }
-                    Action("Konfirmasi · ${money(b.total)}", reason.isNotBlank()) {
+                    Action(
+                        "Konfirmasi · ${money(if(b.method=="Kasbon")b.total-b.balance else b.total)}",
+                        reason.isNotBlank(),
+                    ) {
                         vm.edit({ detail = null }) {
-                            if (open) it.cancel(b.id, reason) else it.refund(b.id, reason, returned)
+                            (if (open) it.cancel(b.id, reason)
+                                else it.refund(b.id, reason, returned))
+                                .log(vm.actor, "$label #${b.number} · $reason")
                         }
                     }
                 }

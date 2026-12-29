@@ -84,7 +84,18 @@ fun Reports(s: Store, vm: Register, showBills: () -> Unit) {
     var exporting by remember { mutableStateOf(false) }
     var choosing by remember { mutableStateOf(false) }
     var tab by rememberSaveable { mutableIntStateOf(0) }
-    val tabs = listOf("Ringkasan", "Transaksi", "Produk", "Pengeluaran", "Laba Rugi")
+    var trend by remember { mutableStateOf("Harian") }
+    var group by remember { mutableStateOf("Kasir") }
+    val tabs =
+        listOf(
+            "Ringkasan",
+            "Transaksi",
+            "Produk",
+            "Pengeluaran",
+            "Laba Rugi",
+            "Tren",
+            "Operasional",
+        )
     val day = DateTimeFormatter.ofPattern("d MMM yyyy", Locale.forLanguageTag("id-ID"))
     fun dateLabel(date: String) = LocalDate.parse(date).format(day)
     fun pickDate(value: String, set: (String) -> Unit) {
@@ -185,7 +196,7 @@ fun Reports(s: Store, vm: Register, showBills: () -> Unit) {
         return
     }
     val scroll = rememberLazyListState()
-    LaunchedEffect(tab, start, end) { scroll.scrollToItem(0) }
+    LaunchedEffect(tab, start, end, trend, group) { scroll.scrollToItem(0) }
     Row(
         Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
         horizontalArrangement = Arrangement.spacedBy(18.dp),
@@ -313,6 +324,63 @@ fun Reports(s: Store, vm: Register, showBills: () -> Unit) {
                 val costs = book.getValue("Pengeluaran")
                 item { ReportGroup("Pengeluaran", listOf(costs.last())) }
                 records(costs.dropLast(1), compact)
+            }
+            5 -> {
+                item {
+                    val from = LocalDate.parse(start)
+                    val previous =
+                        from.minusDays(
+                            java.time.temporal.ChronoUnit.DAYS.between(from, LocalDate.parse(end)) +
+                                1
+                        )
+                    val prior =
+                        remember(s, start, end) {
+                            report(s, previous.toString(), from.minusDays(1).toString())
+                                .getValue("Ringkasan")
+                                .first { it[0] == "Penjualan bersih" }[1]
+                                as Long
+                        }
+                    PairRow("Penjualan bersih", valueText(summary.getValue("Penjualan bersih")))
+                    PairRow(
+                        "${dateLabel(previous.toString())} – ${dateLabel(from.minusDays(1).toString())}",
+                        valueText(prior),
+                    )
+                    PairRow(
+                        "Selisih",
+                        valueText((summary.getValue("Penjualan bersih") as Long) - prior),
+                    )
+                    Options(listOf("Harian", "Bulanan", "Jam"), trend) { trend = it }
+                }
+                val rows = book.getValue(trend).drop(1)
+                val peak =
+                    rows.maxOfOrNull { kotlin.math.abs(it.last() as Long) }?.coerceAtLeast(1L) ?: 1
+                if (rows.isEmpty()) item { Text("Belum ada penjualan") }
+                items(rows.size) { i ->
+                    val row = rows[i]
+                    val amount = row.last() as Long
+                    PairRow(row.first().toString(), valueText(amount))
+                    Box(Modifier.fillMaxWidth().height(8.dp).background(mint, round)) {
+                        Box(
+                            Modifier.fillMaxWidth(kotlin.math.abs(amount.toFloat() / peak))
+                                .height(8.dp)
+                                .background(
+                                    if (amount < 0) MaterialTheme.colorScheme.error else green,
+                                    round,
+                                )
+                        )
+                    }
+                }
+            }
+            6 -> {
+                item {
+                    Options(
+                        listOf("Kasir", "Arus pembayaran", "Piutang", "Survei", "Bahan", "Shift"),
+                        group,
+                    ) {
+                        group = it
+                    }
+                }
+                records(book.getValue(group), compact)
             }
             4 ->
                 item {
