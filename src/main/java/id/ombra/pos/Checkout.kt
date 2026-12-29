@@ -97,7 +97,13 @@ fun ColumnScope.Cart(s: Store, vm: Register, pay: () -> Unit) {
             ) {
                 Text("Simpan Bill")
             }
-        Box(Modifier.weight(1f)) { Action("Bayar", b.lines.isNotEmpty(), pay) }
+        Box(Modifier.weight(1f)) {
+            Action(
+                if (s.has("Shift") && s.activeShift == null) "Buka shift" else "Bayar",
+                b.lines.isNotEmpty(),
+                pay,
+            )
+        }
     }
     if (confirm)
         Popup("Buang perubahan di keranjang?", { confirm = false }) {
@@ -157,7 +163,12 @@ fun Payment(s: Store, vm: Register, mode: String, select: (String) -> Unit) {
         } else {
             if (mode == "Kasbon") {
                 Field("Uang muka tunai (opsional)", amount, true) { amount = it }
-                PairRow("Sisa piutang", money(b.total - cash))
+                if (cash >= b.total)
+                    Text(
+                        "DP harus kurang dari total. Untuk pelunasan, pilih Cash.",
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                else PairRow("Sisa piutang", money(b.total - cash))
             } else if (mode == "Cash") {
                 PairRow("Uang diterima", money(cash))
                 Row(Modifier.horizontalScroll(rememberScrollState())) {
@@ -248,7 +259,9 @@ fun Orders(s: Store, vm: Register, open: Boolean, resume: () -> Unit) {
     var detail by remember { mutableStateOf<Bill?>(null) }
     val orders =
         (if (open) s.open else s.history).filter {
-            (it.number.contains(query, true) || it.customer.contains(query, true)) &&
+            (it.number.contains(query, true) ||
+                it.ticket.contains(query, true) ||
+                it.customer.contains(query, true)) &&
                 (method == "Semua" || it.method == method) &&
                 it.paid.ifBlank { it.reversed }.startsWith(date)
         }
@@ -263,12 +276,14 @@ fun Orders(s: Store, vm: Register, open: Boolean, resume: () -> Unit) {
         if (orders.isEmpty()) item { Text("Belum ada transaksi yang cocok") }
         items(orders) { b ->
             Column(Modifier.fillMaxWidth().clickable { detail = b }.padding(vertical = 9.dp)) {
-                PairRow("#${b.number}  ${b.customer}", money(b.total))
+                PairRow("${b.ticket}  ${b.customer}", money(b.total))
                 val status =
                     when {
-                        open -> "${b.lines.sumOf { it.qty }} item"
+                        open -> "${b.lines.sumOf { it.qty }} item · ${b.stage}"
                         b.paid.isBlank() -> "Dibatalkan"
                         b.reason.isNotBlank() -> "Refund"
+                        b.balance > 0 -> "Kasbon · Sisa ${money(b.balance)}"
+                        b.method == "Kasbon" -> "Kasbon · Lunas"
                         else -> b.method
                     }
                 Text("${b.paid.ifBlank { b.opened }}  ·  $status", color = muted)

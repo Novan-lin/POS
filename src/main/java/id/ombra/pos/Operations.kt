@@ -135,6 +135,7 @@ fun Store.points(id: String) =
         .sumOf { it.earned - it.used }
 
 fun Store.collect(id: String, amount: Long, method: String, who: String): Store {
+    require(has("Kasbon") && (method != "QRIS" || has("QRIS"))) { "Metode pembayaran nonaktif" }
     val b = history.first { it.id == id }
     require(
         b.method == "Kasbon" &&
@@ -158,9 +159,14 @@ fun Store.shiftId(): String {
 }
 
 fun Store.numbered(b: Bill): Bill {
-    if (!has("Antrean") || b.queue > 0) return b.copy(tracked = b.tracked || has("Dapur"))
+    val prior = open.find { it.id == b.id }
+    val changed =
+        prior != null &&
+            (prior.lines != b.lines || prior.note != b.note || prior.takeaway != b.takeaway)
+    val order = if (changed) b.copy(stage = "Baru") else b
+    if (!has("Antrean") || b.queue > 0) return order.copy(tracked = order.tracked || has("Dapur"))
     val today = now().take(10)
-    return b.copy(
+    return order.copy(
         queue =
             1 + ((history + open).filter { it.queueDate == today }.maxOfOrNull { it.queue } ?: 0),
         queueDate = today,
@@ -180,3 +186,15 @@ fun Bill.breakdown() =
             "Layanan" to serviceFee,
         )
         .filter { it.second != 0L }
+
+fun Rules.toggleFeature(feature: String, on: Boolean): Rules {
+    val next = features.toMutableSet()
+    if (on) {
+        next.add(feature)
+        if (feature == "Kasbon" || feature == "Membership") next.add("Pelanggan")
+    } else {
+        next.remove(feature)
+        if (feature == "Pelanggan") next.removeAll(setOf("Kasbon", "Membership"))
+    }
+    return copy(features = next)
+}

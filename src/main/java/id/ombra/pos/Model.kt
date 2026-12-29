@@ -287,6 +287,9 @@ data class Store(
     }
 
     fun add(p: Item): Store {
+        require(items.any { it.id == p.id && it.copy(stock = p.stock) == p }) {
+            "Produk berubah. Pilih ulang produk"
+        }
         require(available(p)) { "Stok ${p.name} tidak cukup" }
         val line =
             Line(
@@ -310,7 +313,14 @@ data class Store(
     }
 
     private fun update(lines: List<Line>): Store {
-        val bill = draft.copy(lines = lines, used = 0, service = service(draft.takeaway))
+        val bill =
+            draft.copy(
+                lines = lines,
+                used = 0,
+                service = service(draft.takeaway),
+                fixed = if (lines.isEmpty()) 0L else draft.fixed,
+                rate = if (lines.isEmpty()) 0 else draft.rate,
+            )
         checkStock(bill)
         return copy(draft = bill)
     }
@@ -332,9 +342,11 @@ data class Store(
     }
 
     fun saveBill(): Store {
+        require(has("Open Bill")) { "Open Bill sedang nonaktif" }
         require(draft.customer.isNotBlank() && draft.lines.isNotEmpty()) {
             "Isi nama pelanggan dan pesanan"
         }
+        checkCustomer(draft)
         checkStock(draft)
         return copy(
             open = listOf(numbered(draft)) + open.filterNot { it.id == draft.id },
@@ -356,6 +368,7 @@ data class Store(
         require(draft.id == id && draft.lines.isNotEmpty() && history.none { it.id == id }) {
             "Periksa riwayat transaksi"
         }
+        checkCustomer(draft)
         checkStock(draft)
         val shift = shiftId()
         val debt = method == "Kasbon"
@@ -371,12 +384,6 @@ data class Store(
             "Periksa pembayaran dan pelanggan"
         }
         require(method != "QRIS" || has("QRIS")) { "QRIS sedang nonaktif" }
-        require(!debt || customers.any { it.id == draft.client })
-        require(
-            draft.used == 0L || draft.client.isNotEmpty() && points(draft.client) >= draft.used
-        ) {
-            "Poin tidak cukup"
-        }
         val paidAt = now()
         val amount = if (debt) cash else draft.total
         val bill =

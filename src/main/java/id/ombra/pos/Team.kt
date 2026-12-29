@@ -256,9 +256,7 @@ fun Modules(s: Store, vm: Register) {
         Popup("Fitur outlet", { open = false }) {
             var r by remember { mutableStateOf(s.rules) }
             (Rules().features + "Shift").sorted().forEach { f ->
-                Toggle(f, f in r.features) { v ->
-                    r = r.copy(features = if (v) r.features + f else r.features - f)
-                }
+                Toggle(f, f in r.features) { v -> r = r.toggleFeature(f, v) }
             }
             fun clean(t: String) = t.toIntOrNull()?.coerceAtMost(100) ?: 0
             if ("Layanan" in r.features) {
@@ -295,7 +293,24 @@ fun Modules(s: Store, vm: Register) {
                     require("Resep" in r.features || it.items.none { p -> p.recipe.isNotEmpty() }) {
                         "Masih ada resep aktif"
                     }
-                    it.copy(rules = r, draft = Bill())
+                    val draft = it.draft
+                    val next =
+                        it.copy(
+                            rules = r,
+                            draft =
+                                draft.copy(
+                                    takeaway = draft.takeaway && "Takeaway" in r.features,
+                                    rate = if ("Diskon" in r.features) draft.rate else 0,
+                                    fixed = if ("Diskon" in r.features) draft.fixed else 0,
+                                ),
+                        )
+                    if (draft.client.isEmpty()) next
+                    else
+                        next.selectClient(
+                            it.customers.find { c ->
+                                c.id == draft.client && "Pelanggan" in r.features
+                            }
+                        )
                 }
             }
         }

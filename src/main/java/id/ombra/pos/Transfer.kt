@@ -30,7 +30,7 @@ fun Store.importCsv(client: Boolean, lines: List<String>): Store {
             "Periksa baris ${index+2}"
         }
         if (client) {
-            require(f[1].all(Char::isDigit) && f[2] in listOf("0", "1"))
+            require(f[2] in listOf("0", "1"))
             store.putClient(Customer(f[0], f[1], f[2] == "1"))
         } else {
             require(store.items.none { it.name.equals(f[0], true) && it.group == f[1] }) {

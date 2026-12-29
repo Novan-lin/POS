@@ -372,7 +372,10 @@ fun App(vm: Register) {
                             0 ->
                                 if (cart && !wide) {
                                     TextButton({ cart = false }) { Text("Kembali ke produk") }
-                                    Cart(s, vm) { payment = "Pilih metode" }
+                                    Cart(s, vm) {
+                                        if (s.has("Shift") && s.activeShift == null) go(8)
+                                        else payment = "Pilih metode"
+                                    }
                                 } else {
                                     Catalog(s, vm) { go(3) }
                                     if (!wide)
@@ -384,9 +387,11 @@ fun App(vm: Register) {
                                 }
                             1,
                             2 ->
-                                Orders(s, vm, screen == 1) {
-                                    go(0)
-                                    cart = !wide
+                                key(screen) {
+                                    Orders(s, vm, screen == 1) {
+                                        go(0)
+                                        cart = !wide
+                                    }
                                 }
                             3 -> Products(s, vm)
                             4 -> Inventory(s, vm)
@@ -395,7 +400,7 @@ fun App(vm: Register) {
                             7 -> Settings(s, vm)
                             8 -> Shifts(s, vm)
                             9 -> Team(s, vm)
-                            10 -> Customers(s, vm)
+                            10 -> Customers(s, vm) { go(0) }
                             11 -> Kitchen(s, vm)
                         }
                     }
@@ -415,7 +420,10 @@ fun App(vm: Register) {
                                 if (s.open.any { it.id == s.draft.id }) "Bill #${s.draft.number}"
                                 else "Pesanan Baru"
                             )
-                            Cart(s, vm) { payment = "Pilih metode" }
+                            Cart(s, vm) {
+                                if (s.has("Shift") && s.activeShift == null) go(8)
+                                else payment = "Pilih metode"
+                            }
                         }
                     }
                 }

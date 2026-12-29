@@ -1,0 +1,130 @@
+package id.ombra.pos
+
+// Keep the Indonesian local format in the directory, including leading zeroes.
+fun phoneKey(input: String): String {
+    val digits = input.filter { it in '0'..'9' }
+    return if (digits.startsWith("628")) "0" + digits.drop(2) else digits
+}
+
+fun customerSeed(query: String): Customer {
+    val q = query.trim()
+    return if (q.any { it.isDigit() } && q.all { it.isDigit() || it in "+ -()." }) Customer("", q)
+    else Customer(q, "")
+}
+
+fun Customer.matchesQuery(query: String): Boolean {
+    val q = query.trim()
+    if (q.isEmpty() || name.contains(q, true)) return true
+    val key = phoneKey(q)
+    return key.isNotEmpty() &&
+        q.all { it.isDigit() || it in "+ -()." } &&
+        phoneKey(phone).contains(key)
+}
+
+fun Store.clientError(c: Customer): String? {
+    val number = phoneKey(c.phone)
+    return when {
+        c.name.isBlank() -> "Isi nama pelanggan."
+        c.phone.isBlank() -> "Isi nomor telepon."
+        number.length !in 1..20 || !c.phone.trim().matches(Regex("""[+]?[-0-9 ().]+""")) ->
+            "Periksa nomor telepon."
+        customers.any { it.id != c.id && phoneKey(it.phone) == number } &&
+            customers.none { it.id == c.id && it.phone == c.phone } ->
+            "Nomor ini sudah terdaftar. Cari pelanggan dengan nomor tersebut."
+        else -> null
+    }
+}
+
+fun Store.putClient(c: Customer): Store {
+    val error = clientError(c)
+    require(error == null) { error.orEmpty() }
+    val saved = c.copy(name = c.name.trim(), phone = phoneKey(c.phone))
+    val existing = customers.find { it.id == c.id }
+    val list =
+        if (existing == null) customers + saved
+        else customers.map { if (it.id == c.id) saved else it }
+    fun refresh(b: Bill): Bill {
+        if (b.client != saved.id) return b
+        return b.copy(
+            customer = saved.name,
+            loyalty = if (saved.member && has("Membership")) rules.member else 0,
+            used = if (saved.member && has("Membership")) b.used else 0,
+        )
+    }
+    return copy(
+        customers = list,
+        draft = refresh(draft),
+        open = if (existing == null) open else open.map(::refresh),
+    )
+}
+
+fun Store.selectClient(c: Customer?): Store {
+    val selected =
+        c?.let { candidate ->
+            requireNotNull(customers.find { it.id == candidate.id }) { "Pelanggan tidak ditemukan" }
+        }
+    require(selected == null || has("Pelanggan")) { "Fitur pelanggan nonaktif" }
+    return copy(
+        draft =
+            draft.copy(
+                customer = selected?.name.orEmpty(),
+                client = selected?.id.orEmpty(),
+                used = 0,
+                loyalty = if (has("Membership") && selected?.member == true) rules.member else 0,
+            )
+    )
+}
+
+fun Store.availablePoints(id: String, except: String) =
+    (points(id) - open.filter { it.client == id && it.id != except }.sumOf { it.used })
+        .coerceAtLeast(0L)
+
+fun Store.checkCustomer(b: Bill) {
+    val c = customers.find { it.id == b.client }
+    require(b.client.isEmpty() || c != null) { "Pilih ulang pelanggan" }
+    require(
+        b.used == 0L ||
+            (has("Membership") && c?.member == true && b.used in 1..availablePoints(b.client, b.id))
+    ) {
+        "Poin tidak cukup atau dipakai Open Bill lain. Lepas penukaran poin."
+    }
+}
+
+fun Store.redeem(on: Boolean): Store {
+    val n =
+        if (on)
+            minOf(availablePoints(draft.client, draft.id), (draft.subtotal - draft.discount) / 1000)
+        else 0L
+    require(!on || n > 0) { "Belum cukup poin atau nilai pesanan kurang dari Rp1.000" }
+    val next = draft.copy(used = n)
+    checkCustomer(next)
+    return copy(draft = next)
+}
+
+fun Store.saveCustomer(
+    c: Customer,
+    manager: Boolean,
+    actor: String,
+    choose: Boolean = false,
+): Store {
+    require(has("Pelanggan")) { "Aktifkan Pelanggan di Pengaturan" }
+    val old = customers.find { it.id == c.id }
+    if (old != null && !manager) {
+        require(!old.member && c == old.copy(member = true)) {
+            "Hanya Owner atau Supervisor yang dapat mengedit data pelanggan"
+        }
+    }
+    if (c.member && old?.member != true) require(has("Membership")) { "Membership belum aktif" }
+    val updated = putClient(c)
+    val event =
+        when {
+            c.member && old?.member != true -> "Daftar member"
+            old == null -> "Tambah pelanggan"
+            old.member && !c.member -> "Nonaktifkan member"
+            else -> "Edit pelanggan"
+        }
+    return (if (choose) updated.selectClient(c) else updated).log(
+        actor,
+        "$event · ${c.name.trim()}",
+    )
+}

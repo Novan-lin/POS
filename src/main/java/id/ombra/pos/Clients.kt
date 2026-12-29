@@ -5,38 +5,159 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.*
 import androidx.compose.ui.unit.*
-import kotlinx.coroutines.*
 
 @Composable
-fun Customers(s: Store, vm: Register) {
+fun Customers(s: Store, vm: Register, checkout: () -> Unit) {
     var edit by remember { mutableStateOf<Customer?>(null) }
-    var query by remember { mutableStateOf("") }
+    var query by rememberSaveable { mutableStateOf("") }
+    var filter by rememberSaveable { mutableStateOf("Semua") }
+    val tabs = buildList {
+        add("Semua")
+        if (s.has("Membership")) add("Member")
+        if (s.has("Kasbon")) add("Ada piutang")
+    }
     var bill by remember { mutableStateOf<Bill?>(null) }
-    LazyColumn(verticalArrangement = gap) {
-        item {
-            Row(horizontalArrangement = gap, verticalAlignment = Alignment.CenterVertically) {
-                Button({ edit = Customer("", "") }) { Text("Tambah pelanggan") }
-                if (vm.manager) Transfer(vm, s, true)
-            }
-            Field("Cari nama atau telepon", query) { query = it }
-            if (s.has("Kasbon")) PairRow("Total piutang", money(s.history.sumOf { it.balance }))
+    var details by remember { mutableStateOf<Customer?>(null) }
+    val records =
+        remember(s.history) {
+            s.history
+                .filter { it.client.isNotEmpty() && it.paid.isNotBlank() }
+                .groupBy { it.client }
         }
-        items(s.customers.filter { it.name.contains(query, true) || it.phone.contains(query) }) { c
-            ->
-            val due = s.history.filter { it.client == c.id && it.balance > 0 }
-            TextButton({ edit = c }) { Text("${c.name} · ${c.phone}") }
-            if (c.member && s.has("Membership")) Text("Member · ${s.points(c.id)} poin")
-            due.forEach { b ->
-                OutlinedButton({ bill = b }) {
-                    Text("#${b.number} · ${b.paid.take(10)} · Sisa ${money(b.balance)}")
+    val results =
+        s.customers.filter { c ->
+            c.matchesQuery(query) &&
+                when (filter) {
+                    "Member" -> c.member
+                    "Ada piutang" -> records[c.id].orEmpty().any { it.balance > 0 }
+                    else -> true
                 }
+        }
+    val scroll = rememberLazyListState()
+    LaunchedEffect(query, filter) { scroll.scrollToItem(0) }
+    Column(verticalArrangement = gap) {
+        Row(
+            Modifier.horizontalScroll(rememberScrollState()),
+            horizontalArrangement = gap,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Button({ edit = customerSeed(query) }, shape = round) { Text("Tambah pelanggan") }
+            if (s.has("Membership"))
+                OutlinedButton({ edit = customerSeed(query).copy(member = true) }, shape = round) {
+                    Text("Daftar member")
+                }
+            if (vm.manager) Transfer(vm, s, true)
+        }
+        Field("Cari nama atau telepon", query) { query = it }
+        if (tabs.size > 1) Options(tabs, filter) { filter = it }
+        if (s.has("Kasbon")) {
+            PairRow(
+                "${results.size} pelanggan",
+                "Piutang " +
+                    money(results.sumOf { c -> records[c.id].orEmpty().sumOf { it.balance } }),
+            )
+        }
+        LazyColumn(state = scroll, verticalArrangement = gap) {
+            if (results.isEmpty())
+                item {
+                    Text(
+                        if (s.customers.isEmpty())
+                            "Belum ada pelanggan. Tambahkan pelanggan untuk mencatat kasbon."
+                        else "Tidak ada pelanggan yang cocok.",
+                        color = muted,
+                    )
+                }
+            items(results, key = { it.id }) { c ->
+                val due = records[c.id].orEmpty().filter { it.balance > 0 }
+                Column(Modifier.fillMaxWidth().clickable { details = c }.padding(vertical = 8.dp)) {
+                    PairRow(
+                        c.name,
+                        if (due.isEmpty()) "Detail" else money(due.sumOf { it.balance }),
+                    )
+                    Text(
+                        c.phone +
+                            if (c.member && s.has("Membership"))
+                                "  ·  Member  ·  ${s.points(c.id)} poin"
+                            else "",
+                        color = muted,
+                    )
+                }
+                due.forEach { b ->
+                    OutlinedButton({ bill = b }) {
+                        Text("Bayar #${b.number} · ${b.paid.take(10)} · ${money(b.balance)}")
+                    }
+                }
+                HorizontalDivider()
             }
-            HorizontalDivider()
         }
     }
-    edit?.let { c -> CustomerForm(s, vm, c, { edit = null }) }
+    details?.let { c ->
+        val purchases = records[c.id].orEmpty()
+        Popup(c.name, { details = null }) {
+            Text(c.phone)
+            PairRow("Total piutang", money(purchases.sumOf { it.balance }))
+            if (c.member && s.has("Membership")) {
+                PairRow("Member aktif", "${s.availablePoints(c.id,"")} poin tersedia")
+                Text("Diskon member ${s.rules.member}% · 1 poin per Rp10.000", color = muted)
+            } else if (s.has("Membership")) {
+                Enroll(c, vm) { details = it }
+            }
+            if (s.draft.client.isEmpty() || s.draft.client == c.id)
+                Action("Pilih di kasir") {
+                    vm.edit({
+                        details = null
+                        checkout()
+                    }) { current ->
+                        require(current.draft == s.draft) { "Keranjang berubah" }
+                        if (current.draft.client == c.id) current else current.selectClient(c)
+                    }
+                }
+            else Text("Ganti pelanggan lewat keranjang yang sedang aktif.", color = muted)
+            if (vm.manager)
+                TextButton({
+                    details = null
+                    edit = c
+                }) {
+                    Text("Edit pelanggan")
+                }
+            Title("Riwayat pembelian", 17)
+            if (purchases.isEmpty()) Text("Belum ada pembelian", color = muted)
+            var shown by remember { mutableIntStateOf(10) }
+            purchases.take(shown).forEach { b ->
+                PairRow("#${b.number} · ${b.paid.take(10)}", money(b.total))
+                Text(
+                    when {
+                        b.reversed.isNotEmpty() -> "Refund"
+                        b.balance > 0 -> "Sisa " + money(b.balance)
+                        else -> "${b.method} · Lunas"
+                    },
+                    color = muted,
+                )
+                if (b.method == "Kasbon")
+                    b.collections.forEach {
+                        PairRow("${it.time.take(10)} · ${it.method}", money(it.amount))
+                    }
+                HorizontalDivider()
+            }
+            if (purchases.size > shown) TextButton({ shown += 10 }) { Text("Lihat lainnya") }
+        }
+    }
+    edit?.let { c ->
+        CustomerForm(
+            s,
+            vm,
+            c,
+            { edit = null },
+            saved = {
+                query = ""
+                filter = "Semua"
+                details = it
+            },
+        )
+    }
     bill?.let { b ->
         Popup("Pelunasan kasbon", { bill = null }) {
             Detail(b)
@@ -46,8 +167,14 @@ fun Customers(s: Store, vm: Register) {
             if (s.has("QRIS")) Options(listOf("Cash", "QRIS"), method) { method = it }
             if (method == "QRIS") Text("Periksa pembayaran di aplikasi merchant.")
             Action("Catat pembayaran", (n.toLongOrNull() ?: 0) in 1..b.balance) {
-                vm.edit({ bill = null }) { current ->
-                    require(current.history.first { it.id == b.id } == b)
+                vm.edit({
+                    bill = null
+                    vm.message =
+                        "Pembayaran tercatat. Sisa piutang ${money(vm.data!!.history.first{it.id==b.id}.balance)}"
+                }) { current ->
+                    require(current.history.first { it.id == b.id } == b) {
+                        "Tagihan sudah berubah. Periksa sisa kasbon."
+                    }
                     current.collect(b.id, n.toLong(), method, vm.actor)
                 }
             }
@@ -55,49 +182,68 @@ fun Customers(s: Store, vm: Register) {
     }
 }
 
-fun Store.putClient(c: Customer): Store {
-    require(
-        c.name.isNotBlank() &&
-            c.phone.isNotBlank() &&
-            customers.none { it.phone == c.phone && it.id != c.id }
-    ) {
-        "Nama dan nomor unik wajib diisi"
-    }
-    return copy(customers = customers.filterNot { it.id == c.id } + c)
-}
-
 @Composable
-fun CustomerForm(s: Store, vm: Register, c: Customer, close: () -> Unit, choose: Boolean = false) {
-    Popup("Data pelanggan", close) {
+fun CustomerForm(
+    s: Store,
+    vm: Register,
+    c: Customer,
+    close: () -> Unit,
+    choose: Boolean = false,
+    saved: (Customer) -> Unit = {},
+) {
+    Popup(if (s.customers.any { it.id == c.id }) "Edit pelanggan" else "Pelanggan baru", close) {
         var name by remember { mutableStateOf(c.name) }
         var phone by remember { mutableStateOf(c.phone) }
         var member by remember { mutableStateOf(c.member) }
         Field("Nama", name) { name = it }
-        Field("Telepon", phone) { if (it.length <= 20 && it.all(Char::isDigit)) phone = it }
-        if (s.has("Membership") && vm.manager) Toggle("Member", member) { member = it }
-        Action("Simpan") {
-            val next = c.copy(name = name.trim(), phone = phone, member = member)
-            vm.edit(close) { current ->
-                require(vm.manager || current.customers.none { it.id == c.id }) {
-                    "Hanya supervisor atau owner yang bisa mengedit"
+        Field("Telepon", phone) { phone = it }
+        if (s.has("Membership")) {
+            Options(
+                listOf("Pelanggan biasa", "Member"),
+                if (member) "Member" else "Pelanggan biasa",
+            ) {
+                member = it == "Member"
+            }
+            if (member)
+                Text("Diskon ${s.rules.member}% · 1 poin per Rp10.000 setelah lunas", color = muted)
+        } else
+            Text("Membership nonaktif. Owner dapat mengaktifkannya di Pengaturan.", color = muted)
+        val next = c.copy(name = name.trim(), phone = phone, member = member)
+        val issue = s.clientError(next)
+        if (issue != null && (phone.isNotEmpty() || name.isNotEmpty()))
+            Text(issue, color = MaterialTheme.colorScheme.error)
+        val existing = s.customers.find { it.id != c.id && phoneKey(it.phone) == phoneKey(phone) }
+        if (existing != null) {
+            Text("${existing.name} · ${existing.phone}")
+            if (member && !existing.member && s.has("Membership"))
+                Enroll(existing, vm, choose) {
+                    close()
+                    saved(it)
                 }
-                val updated = current.putClient(next)
-                if (choose) updated.selectClient(next) else updated
+            else
+                TextButton({
+                    if (choose) vm.edit(close) { it.selectClient(existing) }
+                    else {
+                        close()
+                        saved(existing)
+                    }
+                }) {
+                    Text(if (choose) "Pilih pelanggan terdaftar" else "Buka data terdaftar")
+                }
+        }
+        Action(
+            if (choose) "Simpan dan pilih" else if (member) "Simpan member" else "Simpan",
+            issue == null,
+        ) {
+            vm.edit({
+                close()
+                saved(next.copy(phone = phoneKey(next.phone)))
+            }) { current ->
+                current.saveCustomer(next, vm.manager, vm.actor, choose)
             }
         }
     }
 }
-
-fun Store.selectClient(c: Customer?) =
-    copy(
-        draft =
-            draft.copy(
-                customer = c?.name.orEmpty(),
-                client = c?.id.orEmpty(),
-                used = 0,
-                loyalty = if (has("Membership") && c?.member == true) rules.member else 0,
-            )
-    )
 
 @Composable
 fun ClientButton(s: Store, vm: Register) {
@@ -109,10 +255,12 @@ fun ClientButton(s: Store, vm: Register) {
     }
     if (show)
         Popup("Pelanggan", { show = false }) {
-            var q by remember { mutableStateOf("") }
+            var q by remember { mutableStateOf(b.customer) }
+            var limit by remember(q) { mutableIntStateOf(15) }
+            val matches = s.customers.filter { it.matchesQuery(q) }
             Field("Nama atau telepon", q) { q = it }
             TextButton({
-                create = Customer(q, "")
+                create = customerSeed(q)
                 show = false
             }) {
                 Text("+ Daftar pelanggan")
@@ -121,31 +269,26 @@ fun ClientButton(s: Store, vm: Register) {
                 TextButton({ vm.edit({ show = false }) { it.selectClient(null) } }) {
                     Text("Lepas pelanggan")
                 }
-            s.customers
-                .filter { it.name.contains(q, true) || it.phone.contains(q) }
-                .take(15)
-                .forEach { c ->
-                    TextButton({ vm.edit({ show = false }) { it.selectClient(c) } }) {
-                        Text("${c.name} · ${c.phone}")
-                    }
-                }
-        }
-    create?.let { c -> CustomerForm(s, vm, c, { create = null }, true) }
-    if (s.has("Membership") && s.customers.any { it.id == b.client && it.member }) {
-        val points = s.points(b.client)
-        Text("$points poin · Rp10.000 dapat 1 poin", color = muted)
-        if ((points > 0 || b.used > 0) && b.lines.isNotEmpty())
-            Toggle("Tukar poin · Rp1.000/poin", b.used > 0) { on ->
-                vm.edit {
-                    it.copy(
-                        draft =
-                            it.draft.copy(
-                                used =
-                                    if (on) minOf(points, (b.subtotal - b.discount) / 1000) else 0
-                            )
+            matches.take(limit).forEach { c ->
+                TextButton({ vm.edit({ show = false }) { it.selectClient(c) } }) {
+                    Text(
+                        "${c.name} · ${c.phone}" +
+                            if (c.member && s.has("Membership")) " · Member" else ""
                     )
                 }
             }
+            if (matches.size > limit)
+                TextButton({ limit += 15 }) { Text("Lihat lainnya (${matches.size-limit})") }
+            if (matches.isEmpty()) Text("Pelanggan belum ditemukan.", color = muted)
+        }
+    create?.let { c -> CustomerForm(s, vm, c, { create = null }, true) }
+    if (s.has("Membership"))
+        s.customers.find { it.id == b.client && !it.member }?.let { Enroll(it, vm) {} }
+    if (s.has("Membership") && s.customers.any { it.id == b.client && it.member }) {
+        val points = s.availablePoints(b.client, b.id)
+        Text("Member · $points poin · Diskon ${b.loyalty}%", color = green)
+        if ((points > 0 || b.used > 0) && b.lines.isNotEmpty())
+            Toggle("Tukar poin · Rp1.000/poin", b.used > 0) { on -> vm.edit { it.redeem(on) } }
     }
 }
 
@@ -249,4 +392,29 @@ fun Survey(b: Bill, vm: Register) {
             }
         }
     } else Text("Penilaian $rating/5 · Terima kasih")
+}
+
+@Composable
+private fun Enroll(c: Customer, vm: Register, choose: Boolean = false, done: (Customer) -> Unit) {
+    var confirm by remember(c.id) { mutableStateOf(false) }
+    TextButton({ confirm = true }) { Text("Jadikan member") }
+    if (confirm)
+        Popup("Daftarkan sebagai member?", { confirm = false }) {
+            Text("${c.name} · ${c.phone}")
+            Text(
+                "Diskon member berlaku untuk keranjang dan Open Bill pelanggan ini. Transaksi lama tetap sama."
+            )
+            Action("Konfirmasi pendaftaran") {
+                val next = c.copy(member = true)
+                vm.edit({
+                    confirm = false
+                    done(next)
+                }) { current ->
+                    require(current.customers.any { it == c }) {
+                        "Data pelanggan berubah. Buka ulang pelanggan."
+                    }
+                    current.saveCustomer(next, vm.manager, vm.actor, choose)
+                }
+            }
+        }
 }

@@ -40,7 +40,7 @@ Setelah pembaruan, cocokkan jumlah Open Bill, produk dan transaksi dengan versi 
 
 ## Panduan operasional 1.2
 
-**Pemasangan.** Cadangkan data ke PC dan periksa sandi sebelum memperbarui. Seret `releases/Ombra-POS-1.2.apk` ke LDPlayer. Untuk pembaruan selanjutnya, buka `Update-LDPlayer.cmd` dari salinan Git lokal pada branch main. Skrip memerlukan Git, ADB, internet untuk mengambil pembaruan, dan emulator-5554 aktif. Aplikasi kasir sendiri tetap berjalan offline. Skrip tidak menghapus data bila instalasi gagal.
+**Pemasangan.** Cadangkan data ke PC dan periksa sandi sebelum memperbarui. Seret APK terbaru dari folder `releases` ke LDPlayer. Untuk pembaruan selanjutnya, buka `Update-LDPlayer.cmd` dari salinan Git lokal pada branch main. Skrip memerlukan Git, ADB, internet untuk mengambil pembaruan, dan emulator-5554 aktif. Aplikasi kasir sendiri tetap berjalan offline. Skrip tidak menghapus data bila instalasi gagal.
 
 **Akses.** Buka Pegawai, buat Owner dan simpan PIN 6–12 angka di tempat aman. Tambahkan Supervisor atau Kasir. Tekan Kunci saat berganti orang. Owner mengelola akun dan pengaturan. Supervisor dapat mengatur stok, produk, laporan dan refund. Kasir meminta supervisor masuk untuk melakukan refund atau pembatalan. Absensi dan aktivitas tersedia di Pegawai.
 
@@ -53,3 +53,22 @@ Setelah pembaruan, cocokkan jumlah Open Bill, produk dan transaksi dengan versi 
 **Pesanan.** Antrean dimulai saat Simpan Bill atau pembayaran. Buka Pesanan untuk mengubah status, mencetak tiket dapur dan memeriksa catatan. Tiket dan struk memakai printer Bluetooth yang sama. Logo memakai perintah raster ESC/POS. Tes printer sebelum operasional.
 
 **Pelanggan.** Pilih pelanggan terdaftar sebelum membuat kasbon. DP berupa uang tunai. Catat pelunasan di Pelanggan dengan Cash atau QRIS statis. Transaksi kasbon diakui saat penjualan. Laporan Operasional memisahkan piutang dan arus pembayaran. Refund mengembalikan dana yang telah diterima sesuai metode awal. Proses pengembalian uang secara manual. Poin member dihitung dari dasar sebelum pajak dan layanan saat lunas, satu poin setiap Rp10.000. Penukaran memakai poin tersedia hingga batas tagihan, senilai Rp1.000 per poin. Perubahan kuantitas mereset penukaran. Kasbon tidak menerima penukaran poin. Survei setelah transaksi menggunakan skala 1–5.
+
+## Fase 7 · Pembaruan 1.2.1
+
+Cadangkan data sebelum memperbarui. Pasang APK dari `releases/current.txt` dengan `Update-LDPlayer.cmd` atau seret APK ke LDPlayer. Jangan menghapus aplikasi lama.
+
+### Mendaftarkan member
+
+1. Owner mengaktifkan Pelanggan dan Membership di Pengaturan > Fitur, layanan dan pembayaran. Atur diskon member bila ada. Tarif awal 0% tetap memberikan poin.
+2. Kasir masuk ke Pelanggan > Daftar member. Isi nama dan telepon, pilih Simpan member. Nomor seluler Indonesia dengan awalan +628 dan 08 dikenali sebagai nomor yang sama. Data lama dengan nomor ganda tidak digabung otomatis.
+3. Untuk pelanggan terdaftar, buka namanya dan pilih Jadikan member. Periksa identitas sebelum konfirmasi. Kasir bisa mendaftar dan menaikkan status menjadi member. Owner dan Supervisor bisa mengubah identitas serta menonaktifkan membership.
+4. Pilih di kasir untuk memulai pesanan. Dari keranjang, gunakan Pilih pelanggan > Daftar pelanggan dan pilih Member. Mengetik nama tamu saja tidak menghubungkan transaksi ke akun member.
+5. Status membership yang diubah berlaku pada keranjang dan Open Bill terkait. Riwayat transaksi selesai tetap sama. Poin baru masuk setelah lunas. Penukaran pada Open Bill mencadangkan poin sampai tagihan dibayar, diubah dan disimpan ulang, atau dibatalkan.
+
+### Uji LDPlayer yang perlu dilakukan setelah pembaruan
+
+- Gunakan akun Kasir. Buat member baru, tutup aplikasi lalu buka kembali dan cari nomor yang sama melalui filter Member. Ulangi dari keranjang. Periksa bahwa nomor yang sudah terdaftar tidak membuat akun kedua.
+- Dengan diskon member 10%, transaksi Rp40.000 tanpa pajak atau layanan menjadi Rp36.000. Setelah lunas, pelanggan memperoleh tiga poin. Simpan pesanan kedua yang memakai ketiganya sebagai Open Bill. Pesanan lain tidak boleh bisa memakai poin tersebut.
+- Ubah nama pelanggan melalui Supervisor. Periksa nama baru di Open Bill dan nama lama di riwayat. Nonaktifkan member dan cek bahwa potongan serta penukaran tidak tertinggal di keranjang.
+- Beralih dari Riwayat terfilter ke Open Bill. Periksa pesanan dapur yang diubah setelah siap. Nomor antrean harus tetap dan status kembali ke Baru.
