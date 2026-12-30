@@ -311,6 +311,20 @@ fun Inventory(s: Store, vm: Register) {
             }
             HorizontalDivider()
         }
+        val prepared = s.items.filter { it.active && (it.recipe.isNotEmpty() || it.parts.isNotEmpty()) }
+        if (prepared.isNotEmpty()) {
+            item {
+                Title("Estimasi produk siap dibuat", 18)
+                Text("Memperhitungkan stok bahan, paket, Open Bill dan keranjang aktif.", color = muted)
+            }
+            items(prepared, key = { "kapasitas-${it.id}" }) { product ->
+                val capacity = s.productionCapacity(product)
+                val cost = runCatching { s.estimatedCost(product) }.getOrNull()
+                PairRow(product.name, capacity?.let { "$it porsi" } ?: "Tidak dibatasi stok")
+                Text("HPP per porsi: ${cost?.let(::money) ?: "Belum lengkap"}", color = muted)
+                HorizontalDivider()
+            }
+        }
         item { Title("Riwayat stok", 18) }
         items(s.changes) {
             PairRow(it.name, "${it.before ?: "—"} → ${it.after ?: "—"}")

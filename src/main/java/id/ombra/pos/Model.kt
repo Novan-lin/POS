@@ -259,18 +259,30 @@ data class Store(
         }
     }
 
-    fun available(p: Item): Boolean {
+    // Additional portions that can be made with physical stock after Open Bill and cart
+    // reservations. Null means no tracked component limits the product.
+    fun productionCapacity(p: Item): Long? {
         val parts = components(p)
-        return saleIssue(p, parts) == null &&
-            parts
-                .groupBy { it.id }
-                .all { (key, parts) ->
-                    val product = item(key)
-                    product.active &&
-                        (product.stock == null ||
-                            product.stock - reserved(key, draft.id) - (draft.needs[key] ?: 0) >=
-                                parts.sumOf { it.qty.toLong() })
-                }
+        if (saleIssue(p, parts) != null) return 0L
+        val draftNeeds = draft.needs
+        return parts.groupBy { it.id }.mapNotNull { (key, components) ->
+            val product = item(key)
+            product.stock?.let { stock ->
+                val left = stock.toLong() - reserved(key, draft.id) - (draftNeeds[key] ?: 0)
+                left.coerceAtLeast(0L) / components.sumOf { it.qty.toLong() }
+            }
+        }.minOrNull()
+    }
+
+    fun available(p: Item): Boolean = productionCapacity(p)?.let { it > 0L } ?: true
+
+    // Estimate at current catalog cost; paid lines retain their own cost snapshots.
+    fun estimatedCost(p: Item): Long? {
+        val parts = components(p)
+        if (parts.any { it.cost == null }) return null
+        return parts.fold(0L) { total, part ->
+            Math.addExact(total, Math.multiplyExact(part.cost!!, part.qty.toLong()))
+        }
     }
 
     fun put(p: Item, reason: String = "Edit produk"): Store {
