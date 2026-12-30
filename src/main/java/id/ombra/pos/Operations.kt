@@ -130,6 +130,24 @@ fun Store.expected(s: Shift) =
                 else 0L)
         }
 
+// Equivalent to expected(shift), but one pass for the multi-shift report.
+fun Store.expectedAllShifts(): Map<String, Long> {
+    if (shifts.isEmpty()) return emptyMap()
+    val totals = shifts.associate { it.id to (it.initial + it.moves.sumOf { move -> move.amount }) }.toMutableMap()
+    fun add(id: String, value: Long) {
+        if (id in totals) totals[id] = totals.getValue(id) + value
+    }
+    expenses.forEach { add(it.shift, -it.amount) }
+    wallet.forEach { add(it.shift, it.cashDelta) }
+    history.forEach { bill ->
+        val receipts = bill.collections.filter { it.method == "Cash" }
+        receipts.forEach { add(it.shift, it.amount) }
+        if (bill.refundShift in totals) add(bill.refundShift,
+            -(if (bill.method == "Cash" && bill.collections.isEmpty()) bill.total else receipts.sumOf { it.amount }))
+    }
+    return totals
+}
+
 fun Store.points(id: String) =
     history
         .filter {
@@ -213,6 +231,31 @@ fun Store.inCatalog(item: Item): Boolean =
 fun Store.catalogCategories(): List<String> {
     val groups = items.filter(::inCatalog).mapTo(linkedSetOf()) { it.group }
     return (listOf("Semua") + shop.groups.filter { it in groups } + groups).distinct()
+}
+
+// Recent non-refunded paid sales only, excluding open and cancelled orders.
+fun Store.bestSellerUnits(day: java.time.LocalDate = java.time.LocalDate.now()): Map<String, Long> {
+    val start = day.minusDays(29).toString()
+    val end = day.toString()
+    val result = mutableMapOf<String, Long>()
+    history.filter { it.paid.take(10) in start..end && it.reversed.isBlank() }.forEach { bill ->
+        bill.lines.forEach { line -> result[line.id] = (result[line.id] ?: 0L) + line.qty }
+    }
+    return result
+}
+
+fun Store.filteredCatalog(group: String, query: String, quick: String, rank: Map<String, Long>): List<Item> {
+    val found = items.filter {
+        inCatalog(it) && (group == "Semua" || it.group == group) && it.name.contains(query, true) &&
+            when (quick) {
+                "Favorit" -> it.favorite
+                "Terlaris 30 hari" -> (rank[it.id] ?: 0L) > 0L
+                else -> true
+            }
+    }
+    return if (quick == "Terlaris 30 hari")
+        found.sortedWith(compareByDescending<Item> { rank[it.id] ?: 0L }.thenBy { it.name.lowercase() })
+    else found
 }
 
 fun Store.scanProduct(code: String): Item? = if (!has("Barcode") || code.isBlank()) null

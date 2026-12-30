@@ -45,6 +45,7 @@ fun Store.putClient(c: Customer): Store {
         else customers.map { if (it.id == c.id) saved else it }
     fun refresh(b: Bill): Bill {
         if (b.client != saved.id) return b
+        if (b.splitPricing != null) return b.copy(customer = saved.name)
         return b.copy(
             customer = saved.name,
             loyalty = if (saved.member && has("Membership")) rules.member else 0,
@@ -59,6 +60,7 @@ fun Store.putClient(c: Customer): Store {
 }
 
 fun Store.selectClient(c: Customer?): Store {
+    require(draft.splitPricing == null) { "Pelanggan tagihan split terkunci" }
     val selected =
         c?.let { candidate ->
             requireNotNull(customers.find { it.id == candidate.id }) { "Pelanggan tidak ditemukan" }
@@ -91,6 +93,7 @@ fun Store.checkCustomer(b: Bill) {
 }
 
 fun Store.redeem(on: Boolean): Store {
+    require(draft.splitPricing == null) { "Poin tagihan split terkunci" }
     val n =
         if (on)
             minOf(availablePoints(draft.client, draft.id), (draft.subtotal - draft.discount) / 1000)

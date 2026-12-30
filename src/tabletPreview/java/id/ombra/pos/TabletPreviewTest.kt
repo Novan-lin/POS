@@ -8,6 +8,10 @@ import android.view.View
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.Surface
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModelProvider
@@ -76,7 +80,12 @@ abstract class TabletRender {
             Thread.sleep(20)
         }
         assertEquals(vm.message, store, vm.data)
-        activity.setContent { OmbraTheme { App(vm) } }
+        activity.setContent {
+            OmbraTheme {
+                if (name == "font") CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, 1.5f)) { App(vm) }
+                else App(vm)
+            }
+        }
         settle()
         capture(activity.window.decorView, name)
         if (name == "compact") {
@@ -98,7 +107,13 @@ abstract class TabletRender {
             capture(activity.window.decorView, "category-widths")
         }
         if (name != "portrait") {
-            activity.setContent { OmbraTheme { Payment(store, vm, "Cash") {} } }
+            activity.setContent {
+                OmbraTheme {
+                    if (name == "font") CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, 1.5f)) {
+                        Payment(store, vm, "Cash") {}
+                    } else Payment(store, vm, "Cash") {}
+                }
+            }
             settle()
             capture(ShadowDialog.getLatestDialog().window!!.decorView, "$name-cash")
         }
@@ -122,6 +137,48 @@ abstract class TabletRender {
             }
             settle()
             capture(activity.window.decorView, "report")
+            activity.setContent { OmbraTheme { Payment(store, vm, "Kombinasi") {} } }
+            settle()
+            capture(ShadowDialog.getLatestDialog().window!!.decorView, "mixed")
+            activity.setContent { OmbraTheme { SplitBillPicker(store.draft, {}) {} } }
+            settle()
+            capture(ShadowDialog.getLatestDialog().window!!.decorView, "split")
+            val milk = Item("Susu segar", "Bahan baku", 1, cost = 12, stock = 1500, unit = "ml")
+            val special = Item("Lotus Latte", "Coffee", 24000, favorite = true, recipe = mapOf(milk.id to 150),
+                modifierGroups = listOf(ModifierGroup("Suhu", listOf(ModifierChoice("Panas"), ModifierChoice("Es")), required = true),
+                    ModifierGroup("Ukuran", listOf(ModifierChoice("Besar", 5000, ingredient = milk.id, quantity = 50)))))
+            val sample = paid.put(milk).put(special).putClient(Customer("Member Uji", "08123456", true))
+            activity.setContent { OmbraTheme { ModifierPicker(sample, special, dismiss = {}) { _, _ -> } } }
+            settle()
+            capture(ShadowDialog.getLatestDialog().window!!.decorView, "modifier")
+            val screens: List<Pair<String, @Composable () -> Unit>> = listOf(
+                "products" to { Products(sample, vm) },
+                "inventory" to { Inventory(sample, vm) },
+                "expenses" to { Expenses(sample, vm) },
+                "customers" to { Customers(sample, vm) {} },
+                "kitchen" to { Kitchen(sample, vm) },
+                "team" to { Team(sample, vm) },
+                "shifts" to { Shifts(sample, vm) },
+                "settings" to { Settings(sample, vm) },
+                "tables" to { TablesScreen(sample, vm) {} },
+                "history" to { Orders(sample, vm, false) {} },
+                "open-bill" to { Orders(sample, vm, true) {} },
+                "onboarding" to { OwnerOnboarding(Store(), vm) },
+            )
+            screens.forEach { (title, body) ->
+                activity.setContent {
+                    OmbraTheme {
+                        Surface(Modifier.fillMaxSize()) {
+                            Column(Modifier.padding(18.dp), verticalArrangement = gap) {
+                                Title(title)
+                                body()
+                            }
+                        }
+                    }
+                }
+                settle()
+                capture(activity.window.decorView, "screen-$title")
+            }
         }
         var picked = "2028-01-20"
         val calendar = calendarDialog(activity, picked) { picked = it }
@@ -153,4 +210,20 @@ class SmallTabletPreviewTest : TabletRender() {
 
 class PortraitTabletPreviewTest : TabletRender() {
     @Config(qualifiers = "w800dp-h1280dp-port-mdpi") @Test fun portrait() = render("portrait")
+}
+
+class Compact1024PreviewTest : TabletRender() {
+    @Config(qualifiers = "w1024dp-h600dp-land-mdpi") @Test fun tablet1024() = render("tablet1024")
+}
+
+class Desktop1366PreviewTest : TabletRender() {
+    @Config(qualifiers = "w1366dp-h768dp-land-mdpi") @Test fun tablet1366() = render("tablet1366")
+}
+
+class Large1920PreviewTest : TabletRender() {
+    @Config(qualifiers = "w1920dp-h1080dp-land-mdpi") @Test fun tablet1920() = render("tablet1920")
+}
+
+class LargeFontPreviewTest : TabletRender() {
+    @Config(qualifiers = "w960dp-h600dp-land-hdpi") @Test fun fontScale() = render("font")
 }

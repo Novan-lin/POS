@@ -47,6 +47,19 @@ fun restore(bytes: ByteArray, password: String): Snapshot {
     return storeJson.decodeFromString<Snapshot>(data.decodeToString()).also { it.store.validate() }
 }
 
+// Android AtomicFile keeps the previous recovery snapshot if the new write fails.
+fun writeRecovery(file: java.io.File, bytes: ByteArray) {
+    val atomic = android.util.AtomicFile(file)
+    val stream = atomic.startWrite()
+    try {
+        stream.write(bytes)
+        atomic.finishWrite(stream)
+    } catch (e: Exception) {
+        atomic.failWrite(stream)
+        throw e
+    }
+}
+
 private fun deviceKey(): SecretKey {
     val alias = "OmbraDaily"
     val store = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
@@ -109,8 +122,11 @@ class DailyBackup : JobService() {
                                         "Ombra-${now().replace(':','-')}.ombra",
                                     )
                                 )
-                            checkNotNull(contentResolver.openOutputStream(uri)).use {
-                                it.write(data)
+                            try {
+                                checkNotNull(contentResolver.openOutputStream(uri)).use { it.write(data) }
+                            } catch (e: Exception) {
+                                runCatching { DocumentsContract.deleteDocument(contentResolver, uri) }
+                                throw e
                             }
                         }
                         .isSuccess

@@ -49,6 +49,8 @@ data class Item(
     val taxRate: Int = 0,
     val bulkQty: Int = 0,
     val bulkPrice: Long = 0,
+    val favorite: Boolean = false,
+    val modifierGroups: List<ModifierGroup> = emptyList(),
 )
 
 @Serializable data class Part(val id: String, val name: String, val qty: Int, val cost: Long?)
@@ -65,12 +67,20 @@ data class Line(
     val bulkPrice: Long = 0,
     val option: String = "",
     val bulkAcrossOptions: Boolean = false,
+    val modifiers: List<ModifierSelection> = emptyList(),
 ) {
     val amount
         get() = unitPrice * qty
 
     val unitPrice
-        get() = if (bulkQty > 0 && (qty >= bulkQty || bulkAcrossOptions)) bulkPrice else price
+        get() = (if (bulkQty > 0 && (qty >= bulkQty || bulkAcrossOptions)) bulkPrice else price) +
+            modifiers.sumOf { it.price }
+
+    val consumedParts: List<Part>
+        get() = parts + modifiers.mapNotNull { it.part }
+
+    val displayOption: String
+        get() = (modifiers.map { "${it.group}: ${it.name}" } + option).filter { it.isNotBlank() }.joinToString(" · ")
 }
 
 @Serializable
@@ -106,6 +116,7 @@ data class Bill(
     val rating: Int = 0,
     val label: String = "",
     val changeSaved: Long = 0,
+    val splitPricing: SplitPricing? = null,
 ) {
     val number
         get() = id.take(8).uppercase()
@@ -114,14 +125,14 @@ data class Bill(
         get() = lines.sumOf { it.amount }
 
     val discount
-        get() = minOf(subtotal, fixed + subtotal * maxOf(rate, loyalty) / 100)
+        get() = splitPricing?.discount ?: minOf(subtotal, fixed + subtotal * maxOf(rate, loyalty) / 100)
 
     val base
         get() = subtotal - discount - used * 1000L
 
     val tax
         get() =
-            if (subtotal == 0L) 0L
+            splitPricing?.tax ?: if (subtotal == 0L) 0L
             else
                 java.math.BigInteger.valueOf(lines.sumOf { it.amount * it.taxRate })
                     .multiply(base.toBigInteger())
@@ -129,7 +140,7 @@ data class Bill(
                     .toLong()
 
     val serviceFee
-        get() = base * service / 100
+        get() = splitPricing?.serviceFee ?: (base * service / 100)
 
     val total
         get() = base + tax + serviceFee
@@ -160,7 +171,7 @@ data class Bill(
         get() =
             lines
                 .flatMap { line ->
-                    line.parts.map { it.copy(qty = Math.multiplyExact(it.qty, line.qty)) }
+                    line.consumedParts.map { it.copy(qty = Math.multiplyExact(it.qty, line.qty)) }
                 }
                 .groupBy { it.id }
                 .mapValues { (_, parts) -> parts.sumOf { it.qty.toLong() }.toIntExact() }
@@ -255,12 +266,13 @@ data class Store(
             if (product.expiry.isNotBlank() && product.expiry < today)
                 return "${product.name} kedaluwarsa"
         }
-        return if (p.unit.isNotBlank()) "Bahan tidak dijual langsung" else null
+        return if (p.unit.isNotBlank() || p.group.trim().equals("Bahan baku", ignoreCase = true))
+            "Bahan tidak dijual langsung" else null
     }
 
     private fun checkLine(line: Line) {
         val p = item(line.id)
-        val issue = saleIssue(p, line.parts)
+        val issue = saleIssue(p, line.consumedParts)
         require(issue == null) { issue.orEmpty() }
         require(components(p).map { it.id to it.qty } == line.parts.map { it.id to it.qty }) {
             "Komposisi ${p.name} berubah. Hapus lalu tambahkan ulang."
@@ -328,7 +340,15 @@ data class Store(
                 id != p.id && item(id).parts.isEmpty() && item(id).unit.isBlank() && q in 1..999
             )
         }
+        validateModifiers(p)
         val old = items.find { it.id == p.id }
+        require(old == null || old.unit == p.unit) { "Satuan dasar produk yang sudah tersimpan tidak boleh diubah" }
+        if (old != null && (old.recipe != p.recipe || old.parts != p.parts)) {
+            val locked = (open + draft).filter { it.splitPricing != null }.any { bill ->
+                bill.lines.any { line -> line.id == p.id || item(line.id).parts.containsKey(p.id) }
+            }
+            require(!locked) { "Selesaikan tagihan split yang memakai resep/paket ini dahulu" }
+        }
         if (p.stock != null)
             require(p.stock >= reserved(p.id)) { "Stok di bawah jumlah yang dicadangkan" }
         if (old?.stock != null && p.stock == null)
@@ -343,11 +363,15 @@ data class Store(
         )
     }
 
-    fun add(p: Item): Store {
+    fun add(p: Item, selected: Set<String> = emptySet(), note: String = ""): Store {
+        require(draft.splitPricing == null) { "Tagihan split terkunci. Bayar atau tutup sebelum menambah barang." }
+        require(p.parts.isEmpty() || has("Paket")) { "Paket sedang nonaktif" }
         require(items.any { it.id == p.id && it.copy(stock = p.stock) == p }) {
             "Produk berubah. Pilih ulang produk"
         }
         require(available(p)) { saleIssue(p) ?: "Stok ${p.name} tidak cukup" }
+        require(note.length <= 120)
+        val options = selectModifiers(p, selected)
         val line =
             Line(
                 p.id,
@@ -357,12 +381,29 @@ data class Store(
                 taxRate = if (has("Pajak")) p.taxRate else 0,
                 bulkQty = if (has("Grosir")) p.bulkQty else 0,
                 bulkPrice = p.bulkPrice,
+                option = note.trim(),
+                modifiers = options,
             )
+        checkLine(line)
         val i = draft.lines.indexOfFirst { it.copy(qty = 1, bulkAcrossOptions = false) == line }
         return if (i < 0) update(draft.lines + line) else quantity(i, 1)
     }
 
+    fun configureLine(expected: Bill, index: Int, selected: Set<String>, note: String): Store {
+        require(draft.splitPricing == null) { "Tagihan split terkunci" }
+        require(draft == expected && index in draft.lines.indices && note.length <= 120) { "Pesanan berubah, buka ulang item" }
+        val old = draft.lines[index]
+        val options = if (selected == old.modifiers.map { it.id }.toSet()) old.modifiers
+            else selectModifiers(item(old.id), selected)
+        val line = old.copy(option = note.trim(), modifiers = options)
+        checkLine(line)
+        val lines = draft.lines.toMutableList()
+        lines[index] = line
+        return if (options == old.modifiers) copy(draft = draft.copy(lines = lines)) else update(lines)
+    }
+
     fun quantity(index: Int, delta: Int): Store {
+        require(draft.splitPricing == null) { "Tagihan split terkunci" }
         val lines = draft.lines.toMutableList()
         if (delta > 0) checkLine(lines[index])
         val qty = lines[index].qty + delta
@@ -372,7 +413,7 @@ data class Store(
 
     private fun update(lines: List<Line>): Store {
         // Different preparation notes on the same menu item still count toward one price tier.
-        fun Line.tier() = copy(qty = 1, option = "", bulkAcrossOptions = false)
+        fun Line.tier() = copy(qty = 1, option = "", bulkAcrossOptions = false, modifiers = emptyList())
         val counts = lines.filter { it.bulkQty > 0 }.groupBy { it.tier() }
             .mapValues { (_, group) -> group.sumOf { it.qty } }
         val priced = lines.map { line ->
@@ -393,6 +434,10 @@ data class Store(
     }
 
     private fun checkStock(bill: Bill) {
+        bill.splitPricing?.let { split ->
+            require(split.subtotal == bill.subtotal && split.discount in 0..bill.subtotal &&
+                split.tax >= 0L && split.serviceFee >= 0L) { "Alokasi tagihan split tidak valid" }
+        }
         require(bill.base >= 0 && bill.rate in 0..100 && bill.fixed >= 0 && bill.used >= 0) {
             "Periksa diskon dan poin"
         }
@@ -602,6 +647,10 @@ data class Store(
         require(history.none { it.id == draft.id })
         items.forEach { put(it) }
         (open + history + draft).forEach { bill ->
+            bill.splitPricing?.let { split ->
+                require(split.subtotal == bill.subtotal && split.discount in 0..bill.subtotal &&
+                    split.tax >= 0L && split.serviceFee >= 0L)
+            }
             require(
                 bill.balance >= 0 &&
                     bill.base >= 0 &&
@@ -612,6 +661,18 @@ data class Store(
             )
             require(bill.collections.all { it.amount > 0 && it.method in listOf("Cash", "QRIS", "Saldo") })
             require(bill.changeSaved >= 0 && bill.saldoUsed <= bill.total && ((bill.changeSaved == 0L && bill.saldoUsed == 0L) || bill.cashChange >= 0L))
+            if (bill.collections.isNotEmpty()) {
+                require(bill.paid.isNotBlank()) { "Pembayaran pada tagihan belum lunas" }
+                val receivedTotal = bill.collections.sumOf { it.amount }
+                when (bill.method) {
+                    "Kasbon" -> require(receivedTotal <= bill.total && bill.collections.none { it.method == "Saldo" })
+                    "Cash", "QRIS" -> require(receivedTotal == bill.total && bill.collections.all { it.method == bill.method || it.method == "Saldo" })
+                    "Saldo" -> require(receivedTotal == bill.total && bill.collections.all { it.method == "Saldo" })
+                    "Kombinasi" -> require(receivedTotal == bill.total)
+                    else -> error("Metode pembayaran tidak valid")
+                }
+            }
+            if (bill.method == "Saldo") require(bill.saldoUsed == bill.total && bill.saldoUsed > 0L)
             if (bill.method == "Kombinasi") {
                 require(bill.paid.isNotBlank() && bill.cashPart > 0 && bill.qrisPart > 0 &&
                     bill.cashPart + bill.qrisPart + bill.saldoUsed == bill.total && bill.cashChange >= 0L) {
@@ -621,9 +682,12 @@ data class Store(
             bill.lines.forEach { line ->
                 item(line.id)
                 require(line.qty in 1..999 && line.price in 1..999999999 && line.parts.isNotEmpty())
-                line.parts.forEach {
+                require(line.modifiers.map { it.id }.distinct().size == line.modifiers.size)
+                require(line.modifiers.all { it.name.isNotBlank() && it.group.isNotBlank() &&
+                    it.price in 0..999999999L && (it.cost == null || it.cost in 0..999999999L) })
+                line.consumedParts.forEach {
                     item(it.id)
-                    require(it.qty > 0)
+                    require(it.qty > 0 && (it.cost == null || it.cost in 0..999999999L))
                 }
             }
         }
@@ -635,9 +699,19 @@ data class Store(
 }
 
 fun Store.updateOption(expected: Bill, index: Int, value: String): Store {
+    require(draft.splitPricing == null) { "Tagihan split terkunci" }
     require(draft == expected && value.length <= 120) { "Pesanan berubah, buka ulang item" }
     require(index in draft.lines.indices)
     val lines = draft.lines.toMutableList()
     lines[index] = lines[index].copy(option = value.trim())
     return copy(draft = draft.copy(lines = lines))
+}
+
+fun Store.undoDraftRemoval(expected: Bill, previous: Bill): Store {
+    require(draft == expected && draft.id == previous.id && draft.splitPricing == null && previous.splitPricing == null) {
+        "Pesanan berubah. Urungkan hanya penghapusan terakhir."
+    }
+    val restored = copy(draft = previous)
+    restored.checkOrder()
+    return restored
 }

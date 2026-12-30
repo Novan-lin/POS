@@ -1,9 +1,13 @@
 package id.ombra.pos
 
+import kotlinx.serialization.encodeToString
+
 fun header(client: Boolean) =
     if (client) "Nama;Telepon;Member" else "Nama;Kategori;Harga;Modal;Stok;Barcode"
 
-val catalogHeader = header(false) + ";Minimum;Aktif;Unit;Kedaluwarsa;Pajak;Qty Grosir;Harga Grosir;ID;Resep;Paket"
+private val catalogHeaderV1 = header(false) + ";Minimum;Aktif;Unit;Kedaluwarsa;Pajak;Qty Grosir;Harga Grosir;ID;Resep;Paket"
+private val catalogHeaderV2 = catalogHeaderV1 + ";Favorit"
+val catalogHeader = catalogHeaderV2 + ";Opsi JSON"
 
 private val formulaChars = setOf('=', '+', '-', '@', '\'')
 
@@ -48,7 +52,7 @@ fun catalogRow(p: Item): String {
     fun refs(values: Map<String, Int>) = values.entries.joinToString(",") { "${it.key}=${it.value}" }
     return listOf(p.name, p.group, p.price, p.cost, p.stock, p.barcode, p.minimum,
         if (p.active) 1 else 0, p.unit, p.expiry, p.taxRate, p.bulkQty, p.bulkPrice,
-        p.id, refs(p.recipe), refs(p.parts)).joinToString(";") { safeCsv(it?.toString().orEmpty()) }
+        p.id, refs(p.recipe), refs(p.parts), if (p.favorite) 1 else 0, storeJson.encodeToString(p.modifierGroups)).joinToString(";") { safeCsv(it?.toString().orEmpty()) }
 }
 
 private fun catalogItem(f: List<String>, extended: Boolean): Item {
@@ -65,15 +69,18 @@ private fun catalogItem(f: List<String>, extended: Boolean): Item {
         return result
     }
     require(f[7] in listOf("", "0", "1")) { "Aktif harus 1 atau 0" }
+    require(f.getOrNull(16) in listOf(null, "", "0", "1")) { "Favorit harus 1 atau 0" }
     require(f[8] in listOf("", "g", "ml", "pcs")) { "Unit bahan harus g, ml, atau pcs" }
     return Item(f[0], f[1], f[2].toLong(), f[3].takeIf(String::isNotEmpty)?.toLong(), f[4].takeIf(String::isNotEmpty)?.toInt(),
         minimum = n(6), active = f[7] != "0", unit = f[8], expiry = f[9], taxRate = n(10), bulkQty = n(11), bulkPrice = long(12),
-        barcode = f[5], id = if (f[13].isBlank()) uid() else key(f[13]), recipe = refs(f[14]), parts = refs(f[15]))
+        barcode = f[5], id = if (f[13].isBlank()) uid() else key(f[13]), recipe = refs(f[14]), parts = refs(f[15]), favorite = f.getOrNull(16) == "1",
+        modifierGroups = f.getOrNull(17)?.takeIf { it.isNotBlank() }?.let { storeJson.decodeFromString<List<ModifierGroup>>(it) }.orEmpty())
 }
 
 fun Store.importCsv(client: Boolean, lines: List<String>): Store {
     val h = lines.firstOrNull()?.removePrefix("\uFEFF")
-    val extended = !client && h == catalogHeader
+    val extended = !client && h in listOf(catalogHeaderV1, catalogHeaderV2, catalogHeader)
+    val columns = if (client) 3 else when (h) { catalogHeader -> 18; catalogHeaderV2 -> 17; catalogHeaderV1 -> 16; else -> 6 }
     require(lines.size in 2..2001 && (h == header(client) || extended)) { "Gunakan templat dengan 1–2000 baris data" }
     fun <T> checked(index: Int, load: () -> T): T {
         try { return load() } catch (e: IllegalArgumentException) {
@@ -86,7 +93,7 @@ fun Store.importCsv(client: Boolean, lines: List<String>): Store {
     }
     val rows = lines.drop(1).mapIndexed { index, row -> checked(index+2) {
         val f = csvFields(row)
-        require(f.size == (if (client) 3 else if (extended) 16 else 6)) { "Jumlah kolom tidak cocok" }
+        require(f.size == columns) { "Jumlah kolom tidak cocok" }
         require(f.withIndex().all { (i, v) -> v.length <= if (extended && i >= 14) 65536 else 120 }) { "Isi kolom terlalu panjang" }
         (index+2) to f
     } }

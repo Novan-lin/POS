@@ -97,6 +97,7 @@ fun Reports(s: Store, vm: Register, showBills: () -> Unit) {
     var tab by rememberSaveable { mutableIntStateOf(0) }
     var trend by remember { mutableStateOf("Harian") }
     var group by remember { mutableStateOf("Kasir") }
+    var productView by remember { mutableStateOf("Detail Produk") }
     val tabs =
         listOf(
             "Ringkasan",
@@ -294,7 +295,7 @@ fun Reports(s: Store, vm: Register, showBills: () -> Unit) {
                         )
                     }
                     val payment: @Composable () -> Unit = {
-                        ReportGroup("Penerimaan bersih", payments)
+                        ReportGroup("Penerimaan bersih (termasuk titipan)", payments)
                     }
                     if (compact)
                         Column(verticalArrangement = gap) {
@@ -306,6 +307,16 @@ fun Reports(s: Store, vm: Register, showBills: () -> Unit) {
                             Box(Modifier.weight(1f)) { payment() }
                             Box(Modifier.weight(1f)) { breakdown() }
                         }
+                }
+                item {
+                    val indicators = book.getValue("Indikator")
+                    if (compact) Column(verticalArrangement = gap) {
+                        ReportGroup("Kinerja usaha", indicators.take(5))
+                        ReportGroup("Kewajiban dan aktivitas", indicators.drop(5))
+                    } else Row(horizontalArrangement = Arrangement.spacedBy(28.dp)) {
+                        Box(Modifier.weight(1.2f)) { ReportGroup("Kinerja usaha", indicators.take(5)) }
+                        Box(Modifier.weight(1f)) { ReportGroup("Kewajiban dan aktivitas", indicators.drop(5)) }
+                    }
                 }
                 if (s.open.isNotEmpty())
                     item {
@@ -332,7 +343,13 @@ fun Reports(s: Store, vm: Register, showBills: () -> Unit) {
                     item { TextButton({ tab = 1 }) { Text("Lihat semua transaksi") } }
             }
             1 -> records(transactions, compact)
-            2 -> records(book.getValue("Detail Produk"), compact)
+            2 -> {
+                item {
+                    Options(listOf("Detail Produk", "Terlaris", "Kurang laku"), productView) { productView = it }
+                    Text("Bruto neto produk sebelum diskon, pajak dan layanan; unit neto sudah mengurangi refund.", color = muted)
+                }
+                records(book.getValue(productView), compact)
+            }
             3 -> {
                 val costs = book.getValue("Pengeluaran")
                 item { ReportGroup("Pengeluaran", listOf(costs.last())) }
@@ -340,28 +357,9 @@ fun Reports(s: Store, vm: Register, showBills: () -> Unit) {
             }
             5 -> {
                 item {
-                    val from = LocalDate.parse(start)
-                    val previous =
-                        from.minusDays(
-                            java.time.temporal.ChronoUnit.DAYS.between(from, LocalDate.parse(end)) +
-                                1
-                        )
-                    val prior =
-                        remember(s, start, end) {
-                            report(s, previous.toString(), from.minusDays(1).toString())
-                                .getValue("Ringkasan")
-                                .first { it[0] == "Penjualan bersih" }[1]
-                                as Long
-                        }
-                    PairRow("Penjualan bersih", valueText(summary.getValue("Penjualan bersih")))
-                    PairRow(
-                        "${dateLabel(previous.toString())} – ${dateLabel(from.minusDays(1).toString())}",
-                        valueText(prior),
-                    )
-                    PairRow(
-                        "Selisih",
-                        valueText((summary.getValue("Penjualan bersih") as Long) - prior),
-                    )
+                    ReportGroup("Perbandingan periode", book.getValue("Perbandingan"))
+                    val busiest = book.getValue("Jam ramai").drop(1).firstOrNull()
+                    if (busiest != null) PairRow("Jam tersibuk", "${busiest[0]} · ${busiest[1]} transaksi")
                     Options(listOf("Harian", "Bulanan", "Jam"), trend) { trend = it }
                 }
                 val rows = book.getValue(trend).drop(1)

@@ -19,7 +19,7 @@ Sebelum mengganti tablet atau menghapus aplikasi, simpan cadangan terbaru dan uj
 
 ## Build
 
-Gunakan JDK 21, Android SDK platform 35 dan Build Tools 35.0.0. Atur ANDROID_HOME atau sdk.dir di local.properties. Jalankan `./gradlew testDebugUnitTest assembleDebug` untuk pengembangan. Jalankan `./gradlew assembleRelease` lalu tandatangani APK dengan apksigner menggunakan kunci aplikasi yang sama pada setiap pembaruan. Simpan keystore dan kredensial di luar Git. Naikkan versionCode untuk versi berikutnya.
+Gunakan JDK 21, Android SDK platform 35 dan Build Tools 35.0.0. Atur ANDROID_HOME atau sdk.dir di local.properties. Jalankan `./gradlew testQaUnitTest assembleQa lintQa` untuk menguji varian QA yang terpisah. Jalankan `./gradlew assembleRelease` lalu tandatangani APK dengan apksigner menggunakan kunci aplikasi yang sama pada setiap pembaruan. Simpan keystore dan kredensial di luar Git. Naikkan versionCode untuk versi berikutnya.
 
 Skenario penerimaan tersedia di [PRD.md](PRD.md). Font Plus Jakarta Sans disertakan dengan lisensi [SIL OFL](OFL.txt).
 
@@ -77,7 +77,7 @@ Cadangkan data sebelum memperbarui. Pasang APK dari `releases/current.txt` denga
 
 Lihat [checklist fitur dan status pengujian](FASE-7-8.md). Fitur baru saldo titipan, diskon tersimpan, dan multi-outlet lokal bisa diatur lewat Pengaturan oleh Owner. Multi-outlet memakai penyimpanan terpisah pada satu perangkat, bukan sinkronisasi antartablet. Backup mencakup semua outlet; jangan hapus aplikasi lama.
 
-Untuk pengetesan independen, `./gradlew testDebugUnitTest assembleQa` menghasilkan aplikasi **Ombra POS QA** dengan application ID `id.ombra.pos.qa`, terpisah dari `id.ombra.pos`. Instal di emulator atau perangkat uji dengan data contoh; jangan gunakan untuk transaksi sungguhan. APK QA tidak dapat menggantikan rilis produksi. Rilis produksi harus menggunakan signing key lama dan versionCode lebih tinggi setelah lolos QA.
+Untuk pengetesan independen, `./gradlew testQaUnitTest assembleQa` menghasilkan aplikasi **Ombra POS QA** dengan application ID `id.ombra.pos.qa`, terpisah dari `id.ombra.pos`. Instal di emulator atau perangkat uji dengan data contoh; jangan gunakan untuk transaksi sungguhan. APK QA tidak dapat menggantikan rilis produksi. Rilis produksi harus menggunakan signing key lama dan versionCode lebih tinggi setelah lolos QA.
 
 CSV katalog lengkap memuat ID, harga, stok, kedaluwarsa, barcode, status aktif, pajak, grosir, bahan/resep dan bundel. Referensi `ID=jumlah` dipisah koma pada kolom Resep/Paket; untuk produk tanpa referensi ID boleh kosong (dibuat otomatis). Impor hanya menambah, bukan mengganti produk lama; seluruh baris divalidasi sebelum penyimpanan. Templat enam kolom lama tetap didukung. Cadangan terenkripsi tetap format pemulihan penuh (bukan CSV).
 
@@ -117,3 +117,9 @@ Di **Pesanan → Aktif**, tekan **Selesaikan semua (jumlah)** sekali untuk memin
 ## Ombra POS QA 1.4.3 · Katalog kasir
 
 [APK QA 1.4.3](releases/Ombra-POS-1.4.3-qa.apk) menyembunyikan bahan baku dari kategori, pencarian, pemindaian barcode dan peringatan kedaluwarsa di layar Kasir. Kategori **Bahan baku** khusus untuk persediaan. Tempatkan barang yang dijual langsung di kategori penjualan. Produk dan Inventori tetap menyimpan bahan, stok, resep serta tanggal kedaluwarsa.
+
+## Pengembangan Fase 10–11 menuju v2.0
+Sumber saat ini pada branch pengembangan (1.5.0 QA, versionCode 11). Lihat [roadmap](docs/ROADMAP.md), [checkpoint](docs/CHECKPOINT.md), [hasil tes](docs/TEST_REPORT.md) dan [panduan pengguna](docs/PANDUAN.md).
+- Cash + QRIS, split bill, merge meja unpaid, pilihan produk dengan harga/bahan tambahan, favorit/terlaris, konversi stok, kapasitas/HPP, laporan, sesi pegawai dan onboarding owner.
+- Jalankan pengujian dev dengan testQaUnitTest assembleQa lintQa. Untuk render dan integrasi tambahan gunakan -PtabletPreview testQaUnitTest; pengujian perangkat fisik dan UAT mengikuti [checklist perangkat](docs/DEVICE_CHECKLIST.md) dan [UAT](docs/UAT.md).
+- APK build cloud 1.5.0 memakai signing debug berbeda dari APK QA 1.4.3. Jangan hapus aplikasi bila signature mismatch; gunakan instance uji lain dan backup terenkripsi. Main produksi dan signing asli tidak diubah.

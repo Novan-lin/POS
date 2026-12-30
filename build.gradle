@@ -13,8 +13,8 @@ android {
         applicationId 'id.ombra.pos'
         minSdk 26
         targetSdk 35
-        versionCode 10
-        versionName '1.4.3'
+        versionCode 12
+        versionName '2.0.0'
         manifestPlaceholders = [appLabel: 'Ombra POS']
     }
     buildTypes {

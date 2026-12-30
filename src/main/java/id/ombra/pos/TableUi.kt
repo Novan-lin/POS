@@ -17,10 +17,10 @@ private fun TableGrid(s: Store, moving: Boolean = false, select: (String) -> Uni
                 Row(horizontalArrangement = gap) {
                     row.forEach { name ->
                         val busy = s.inUse(name)
-                        val held = s.open.firstOrNull { it.table == name }
+                        val held = s.open.filter { it.table == name }
                         val subtitle =
                             when {
-                                held != null -> "Open Bill · ${money(held.total)}"
+                                held.isNotEmpty() -> "${held.size} Open Bill · ${money(held.sumOf { it.total })}"
                                 s.draft.table == name -> "Di keranjang"
                                 busy -> "Terisi"
                                 else -> "Tersedia"
@@ -79,6 +79,7 @@ fun TablePicker(s: Store, vm: Register) {
 fun TablesScreen(s: Store, vm: Register, checkout: () -> Unit) {
     var selected by remember { mutableStateOf("") }
     var moving by remember { mutableStateOf(false) }
+    var merging by remember { mutableStateOf(false) }
     var finish by remember { mutableStateOf(false) }
     val busy = s.tables.count { s.inUse(it) }
     Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = gap) {
@@ -96,9 +97,11 @@ fun TablesScreen(s: Store, vm: Register, checkout: () -> Unit) {
     fun close() {
         selected = ""
         moving = false
+        merging = false
         finish = false
     }
-    val held = s.open.firstOrNull { it.table == name }
+    val helds = s.open.filter { it.table == name }
+    val held = helds.firstOrNull()
     val current = s.draft.table == name
     Popup("Meja $name", { close() }) {
         when {
@@ -110,6 +113,15 @@ fun TablesScreen(s: Store, vm: Register, checkout: () -> Unit) {
                     }
                 }
             }
+            merging -> {
+                Text("Gabungkan pesanan meja $name ke meja aktif lain. Tagihan tetap terpisah dan tidak mengubah nominal.")
+                s.tables.filter { it != name && s.inUse(it) }.forEach { target ->
+                    OutlinedButton({
+                        vm.edit({ close() }) { it.mergeTables(name, target).log(vm.actor, "Gabung meja $name ke $target") }
+                    }, Modifier.fillMaxWidth()) { Text("Gabung ke $target") }
+                }
+                TextButton({ merging = false }) { Text("Batal") }
+            }
             finish -> {
                 Text("Tamu sudah pergi dan meja siap digunakan kembali?")
                 Action("Ya, selesaikan meja") {
@@ -119,7 +131,18 @@ fun TablesScreen(s: Store, vm: Register, checkout: () -> Unit) {
                 }
             }
             else -> {
-                held?.let { PairRow("Open Bill · ${it.ticket}", money(it.total)) }
+                helds.forEach { PairRow("Open Bill · ${it.ticket}", money(it.total)) }
+                if (helds.size > 1) helds.forEach { bill ->
+                    OutlinedButton({
+                        vm.edit({ close(); checkout() }) {
+                            val found = it.open.find { open -> open.id == bill.id && open == bill }
+                            require(found != null && (it.draft.emptyCart() || it.draft.id == bill.id)) {
+                                "Simpan atau tutup keranjang lain dahulu"
+                            }
+                            it.copy(draft = if (it.draft.id == bill.id) it.draft else found)
+                        }
+                    }) { Text("Buka ${bill.ticket} · ${money(bill.total)}") }
+                }
                 if (current) PairRow("Keranjang", money(s.draft.total))
                 val orders =
                     s.history.filter { it.visit == s.seated[name] && it.reversed.isBlank() }
@@ -139,6 +162,8 @@ fun TablesScreen(s: Store, vm: Register, checkout: () -> Unit) {
                     }
                 }
                 OutlinedButton({ moving = true }, shape = round) { Text("Pindah meja") }
+                if (s.tables.any { it != name && s.inUse(it) })
+                    TextButton({ merging = true }) { Text("Gabung meja aktif") }
                 val pending = s.pendingTickets(name)
                 if (pending.isNotEmpty()) {
                     Text("Selesaikan tiket ${pending.joinToString { it.ticket }} di Pesanan dahulu.")

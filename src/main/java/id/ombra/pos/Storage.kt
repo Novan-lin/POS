@@ -134,13 +134,29 @@ class Register(app: Application) : AndroidViewModel(app) {
     }
 
     var message by mutableStateOf("")
+    var loading by mutableStateOf(false)
+        private set
+    var loadFailed by mutableStateOf(false)
+        private set
     var receipt by mutableStateOf<Bill?>(null)
 
     init {
         load()
     }
 
-    fun load() = task { data = withContext(Dispatchers.IO) { ledger.read() } }
+    fun load() {
+        if (loading) return
+        loading = true
+        loadFailed = false
+        task {
+            try {
+                data = withContext(Dispatchers.IO) { ledger.read() }
+            } catch (e: Exception) {
+                loadFailed = true
+                throw e
+            } finally { loading = false }
+        }
+    }
 
     fun task(action: suspend () -> Unit) {
         viewModelScope.launch {

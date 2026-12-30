@@ -29,7 +29,7 @@ private fun canPrint(c: Context) =
 
 fun receiptText(shop: Shop, b: Bill?, kitchen: Boolean = false): String = buildString {
     fun line(value: String) {
-        val safe = value.filter { it.code in 32..126 }
+        val safe = java.text.Normalizer.normalize(value, java.text.Normalizer.Form.NFKD).filter { it.code in 32..126 }
         safe.chunked(shop.width).forEach { appendLine(it) }
     }
     line(shop.name)
@@ -51,7 +51,7 @@ fun receiptText(shop: Shop, b: Bill?, kitchen: Boolean = false): String = buildS
                 line(it.name)
                 line("${it.qty} x ${money(it.unitPrice)} = ${money(it.amount)}")
             }
-            if (it.option.isNotBlank()) line("  * ${it.option}")
+            if (it.displayOption.isNotBlank()) line("  * ${it.displayOption}")
         }
         line(b.note)
         line("-".repeat(shop.width))
@@ -85,6 +85,11 @@ fun receiptText(shop: Shop, b: Bill?, kitchen: Boolean = false): String = buildS
     append("\n\n\n")
 }
 
+fun receiptPayload(shop: Shop, bill: Bill?, kitchen: Boolean = false): ByteArray =
+    byteArrayOf(27, 64) +
+        (if (kitchen || shop.logo.isBlank()) byteArrayOf() else java.util.Base64.getDecoder().decode(shop.logo)) +
+        receiptText(shop, bill, kitchen).toByteArray(Charsets.US_ASCII)
+
 @Suppress("MissingPermission")
 @Composable
 fun PrintButton(vm: Register, shop: Shop, b: Bill?, kitchen: Boolean = false) {
@@ -104,12 +109,7 @@ fun PrintButton(vm: Register, shop: Shop, b: Bill?, kitchen: Boolean = false) {
                         val serial = UUID.fromString("00001101-0000-1000-8000-00805F9B34FB")
                         device.createRfcommSocketToServiceRecord(serial).use { socket ->
                             socket.connect()
-                            socket.outputStream.write(
-                                byteArrayOf(27, 64) +
-                                    (if (!kitchen) android.util.Base64.decode(shop.logo, 0)
-                                    else byteArrayOf()) +
-                                    receiptText(shop, b, kitchen).toByteArray()
-                            )
+                            socket.outputStream.write(receiptPayload(shop, b, kitchen))
                             socket.outputStream.flush()
                         }
                     }
@@ -325,7 +325,7 @@ fun BackupControls(s: Store, vm: Register) {
                         "Cadangan satu outlet tidak dapat mengganti perangkat multi-outlet"
                     }
                     withContext(Dispatchers.IO) {
-                        File(c.filesDir, "recovery.ombra").writeBytes(backup(s, password))
+                        writeRecovery(File(c.filesDir, "recovery.ombra"), backup(s, password))
                     }
                     vm.edit({
                         snapshot = null

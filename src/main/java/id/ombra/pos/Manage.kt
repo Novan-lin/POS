@@ -151,6 +151,8 @@ fun Products(s: Store, vm: Register) {
         var price by remember { mutableStateOf(if (p.price == 0L) "" else p.price.toString()) }
         var cost by remember { mutableStateOf(p.cost?.toString().orEmpty()) }
         var active by remember { mutableStateOf(p.active) }
+        var favorite by remember { mutableStateOf(p.favorite) }
+        var modifierGroups by remember { mutableStateOf(p.modifierGroups) }
         var track by remember { mutableStateOf(p.stock != null) }
         var stock by remember { mutableStateOf(p.stock?.toString() ?: "0") }
         var min by remember { mutableStateOf(p.minimum.toString()) }
@@ -241,6 +243,10 @@ fun Products(s: Store, vm: Register) {
                     Field("Harga grosir per unit", offer, rupiah = true) { offer = it }
             }
             if (!raw) Field("Harga jual (Rp)", price, rupiah = true) { price = it }
+            if (!raw) {
+                Toggle("Favorit di kasir", favorite) { favorite = it }
+                ModifierEditor(modifierGroups, s.items.filter { it.unit.isNotBlank() }) { modifierGroups = it }
+            }
             Toggle("Aktif", active) { active = it }
             Action("Simpan", !bundle || parts.isNotEmpty()) {
                 vm.edit({ edit = null }) {
@@ -263,6 +269,8 @@ fun Products(s: Store, vm: Register) {
                             tax.ifBlank { "0" }.toInt(),
                             bulk.ifBlank { "0" }.toInt(),
                             offer.toLongOrNull() ?: 0,
+                            favorite = favorite && !raw,
+                            modifierGroups = if (raw) emptyList() else modifierGroups,
                         )
                     )
                 }
@@ -332,23 +340,23 @@ fun Inventory(s: Store, vm: Register) {
         }
     }
     item?.let { p ->
-        var kind by remember { mutableStateOf("Masuk") }
-        var qty by remember { mutableStateOf("") }
-        var note by remember { mutableStateOf("") }
+        var kind by remember(p.id) { mutableStateOf("Masuk") }
+        var qty by remember(p.id) { mutableStateOf("") }
+        var note by remember(p.id) { mutableStateOf("") }
+        val units = stockUnits(p.unit)
+        var unit by remember(p.id) { mutableStateOf(units.first()) }
+        val amount = baseUnits(qty, unit, p.unit)
         Popup(p.name, { item = null }) {
             Options(listOf("Masuk", "Keluar", "Rusak", "Hitung fisik"), kind) { kind = it }
-            Field("Jumlah", qty, true) { qty = it }
+            if (units.size > 1) Options(units, unit) { unit = it; qty = "" }
+            Field("Jumlah ($unit)", qty, numeric = unit !in listOf("kg", "L"), decimal = unit in listOf("kg", "L")) { qty = it }
+            if (amount != null && unit != units.first()) PairRow("Dalam satuan stok", "$amount ${units.first()}")
+            if (qty.isNotBlank() && amount == null) Text("Masukkan jumlah yang setara dengan satuan stok utuh.", color = MaterialTheme.colorScheme.error)
             Field("Alasan", note) { note = it }
-            Action("Simpan", note.isNotBlank() && (qty.toIntOrNull() ?: -1) >= (if (kind == "Hitung fisik") 0 else 1)) {
+            Action("Simpan", note.isNotBlank() && (amount ?: -1) >= (if (kind == "Hitung fisik") 0 else 1)) {
                 vm.edit({ item = null }) {
-                    val old = it.item(p.id)
-                    val next =
-                        when (kind) {
-                            "Masuk" -> Math.addExact(old.stock!!, qty.toInt())
-                            "Hitung fisik" -> qty.toInt()
-                            else -> old.stock!! - qty.toInt()
-                        }
-                    it.put(old.copy(stock = next), "$kind · $note")
+                    require(vm.manager)
+                    it.adjustStock(p.id, kind, requireNotNull(amount), note, vm.actor)
                 }
             }
         }

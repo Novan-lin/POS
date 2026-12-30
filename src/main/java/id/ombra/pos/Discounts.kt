@@ -35,6 +35,7 @@ fun Store.deleteDiscount(id: String, owner: Boolean): Store {
 }
 
 fun Store.applyDiscount(rate: Int, fixed: Long): Store {
+    require(draft.splitPricing == null) { "Diskon tagihan split terkunci" }
     require(has("Diskon") && draft.lines.isNotEmpty()) { "Diskon nonaktif atau keranjang kosong" }
     require(rate in 0..100 && fixed in 0..draft.fixedLimit && (rate == 0 || fixed == 0L)) { "Periksa nilai diskon" }
     return copy(draft=draft.copy(rate=rate, fixed=fixed, used=0L))
@@ -52,7 +53,7 @@ val Bill.fixedLimit: Long
     get() = subtotal - subtotal * loyalty / 100
 
 val Bill.manualFreeSale: Boolean
-    get() = subtotal > 0 && discount == subtotal && (fixed > 0 || rate == 100)
+    get() = splitPricing?.manualApproval == true || (subtotal > 0 && discount == subtotal && (fixed > 0 || rate == 100))
 
 // Recalculate after quantity, bulk price or membership changes.
 fun Bill.reprice(): Bill {

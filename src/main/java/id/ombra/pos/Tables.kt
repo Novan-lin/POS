@@ -32,7 +32,7 @@ fun Store.configureTable(original: String?, value: String?, owner: Boolean): Sto
 fun Store.chooseTable(name: String): Store {
     require(name in tables) { "Meja tidak ditemukan" }
     require(draft.table.isBlank() || draft.table == name) { "Gunakan Pindah meja" }
-    val held = open.find { it.table == name }
+    val held = open.find { it.table == name && it.id == draft.id } ?: open.find { it.table == name }
     if (held != null && held.id != draft.id) {
         require(draft.emptyCart()) {
             "Simpan atau kosongkan keranjang sebelum membuka bill meja ini"
@@ -61,6 +61,7 @@ fun Store.location(b: Bill) =
     else b.copy(table = seated.entries.find { it.value == b.visit }?.key ?: b.table)
 
 fun Store.switchType(takeaway: Boolean): Store {
+    require(draft.splitPricing == null) { "Tipe pesanan tagihan split terkunci" }
     require(!takeaway || has("Takeaway"))
     return copy(
         draft =
@@ -81,7 +82,7 @@ fun Store.seat(b: Bill): Map<String, String> {
     require(!b.takeaway && b.table in tables && b.visit.isNotEmpty())
     require(
         (seated[b.table] ?: b.visit) == b.visit &&
-            open.none { it.table == b.table && it.id != b.id }
+            open.none { it.table == b.table && it.id != b.id && it.visit != b.visit }
     ) {
         "Meja sudah memiliki pesanan"
     }
@@ -134,4 +135,28 @@ fun Store.checkTables() {
     )
     open.forEach { require(seat(it) == seated) }
     seat(draft)
+}
+
+// Merge only an unpaid source visit. Historical paid receipts retain their visit,
+// so moving a visit with prior paid tickets into a different active visit is not implicit.
+fun Store.mergeTables(from: String, to: String): Store {
+    require(from != to && from in tables && to in tables && inUse(from) && inUse(to)) {
+        "Pilih dua meja aktif yang berbeda"
+    }
+    fun visit(name: String): String = seated[name]
+        ?: open.firstOrNull { it.table == name }?.visit
+        ?: draft.takeIf { it.table == name }?.visit.orEmpty()
+    val source = visit(from)
+    val target = visit(to)
+    require(source.isNotBlank() && target.isNotBlank() && source != target)
+    require(history.none { it.visit == source && it.paid.isNotBlank() }) {
+        "Meja sumber pernah dibayar. Selesaikan kunjungan secara terpisah agar histori tetap benar."
+    }
+    fun move(b: Bill) = if (b.table == from) b.copy(table = to, visit = target) else b
+    val next = copy(
+        draft = move(draft), open = open.map(::move),
+        seated = (seated - from) + (to to target),
+    )
+    next.checkTables()
+    return next
 }

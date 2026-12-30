@@ -11,3 +11,17 @@
 - Akumulasi pemakaian bahan tidak lagi overflow Int pada periode laporan panjang.
 - Guard sesi pegawai untuk perubahan yang antre/menunggu IO dan callback setelah logout.
 - Dokumen UAT awal (belum diisi hasil aktual).
+
+## 1.5.0 QA (kandidat internal)
+- Favorit dan terlaris 30 hari, modifier terstruktur suhu/gula/ukuran/topping, bahan/harga tambahan dan snapshot.
+- Split bill total tetap, beberapa bill pada satu meja, gabung kunjungan sumber belum dibayar.
+- Konversi kg/L, opname/waste, audit stok, validasi settlement.
+- Dashboard laba kotor/hasil operasional dan kewajiban, ranking/tren, proteksi overflow, laporan shift dan wallet satu pass.
+- Onboarding Owner instalasi baru, pemulihan file atomik, error load dan konfigurasi ikon/backup Android.
+- Simulasi seharian, suite Room/performance/render dan panduan pengguna/perangkat/UAT.
+
+## 2.0.0 QA · kandidat awal
+- Validasi perubahan resep pada tagihan split, undo dengan validasi stok dan penjagaan bahan/paket nonaktif di domain.
+- Layout PDF dipisah untuk menguji pagination tanpa canvas Android.
+- Dashboard indikator kinerja dan kewajiban ditata ulang.
+- Build QA dan release unsigned tersedia untuk verifikasi; bukan distribusi produksi.

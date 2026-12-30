@@ -140,6 +140,7 @@ fun Field(
     secret: Boolean = false,
     rupiah: Boolean = false,
     help: (() -> Unit)? = null,
+    decimal: Boolean = false,
     update: (String) -> Unit,
 ) {
     val digitsOnly = numeric || rupiah
@@ -147,8 +148,9 @@ fun Field(
         value,
         {
             if (
-                it.length <= (if (digitsOnly) 12 else 120) &&
-                    (!digitsOnly || it.all { c -> c in '0'..'9' })
+                it.length <= (if (digitsOnly || decimal) 12 else 120) &&
+                    (!digitsOnly || it.all { c -> c in '0'..'9' }) &&
+                    (!decimal || (it.all { c -> c in "0123456789,." } && it.count { c -> c == ',' || c == '.' } <= 1))
             )
                 update(it)
         },
@@ -178,6 +180,7 @@ fun Field(
                 keyboardType =
                     when {
                         digitsOnly -> KeyboardType.Number
+                        decimal -> KeyboardType.Decimal
                         secret -> KeyboardType.Password
                         else -> KeyboardType.Text
                     }
@@ -326,8 +329,13 @@ fun App(vm: Register) {
     Surface(Modifier.fillMaxSize()) {
         if (s == null)
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                CircularProgressIndicator()
+                if (vm.loadFailed) Column(Modifier.widthIn(max = 420.dp).padding(20.dp), verticalArrangement = gap) {
+                    Title("Data belum dapat dibuka")
+                    Text("Jangan hapus aplikasi atau data. Periksa ruang penyimpanan, lalu coba lagi. Jika gagal, hubungi pemilik sebelum pemulihan.")
+                    Action("Coba lagi") { vm.load() }
+                } else CircularProgressIndicator()
             }
+        else if (s.requiresOnboarding()) OwnerOnboarding(s, vm)
         else if (s.staff.isNotEmpty() && s.staff.none { it.name == vm.user && it.enabled }) {
             LaunchedEffect(Unit) {
                 go(0)
@@ -634,6 +642,8 @@ fun ColumnScope.Catalog(s: Store, vm: Register, manage: () -> Unit) {
     var query by rememberSaveable { mutableStateOf("") }
     val categories = remember(s.items, s.shop.groups, s.rules.features) { s.catalogCategories() }
     var selected by rememberSaveable { mutableStateOf("Semua") }
+    var quick by rememberSaveable { mutableStateOf("Semua menu") }
+    var configuring by remember { mutableStateOf<Item?>(null) }
     val group = selected.takeIf { it in categories } ?: "Semua"
     val barcode = s.has("Barcode")
     var showHelp by rememberSaveable { mutableStateOf(false) }
@@ -651,15 +661,14 @@ fun ColumnScope.Catalog(s: Store, vm: Register, manage: () -> Unit) {
         Action("Mengerti") { showHelp = false }
     }
     val scanned = s.scanProduct(query)
+    if (s.draft.splitPricing != null) Text("Bayar atau tutup tagihan split sebelum menambah produk.", color = muted)
+    Options(listOf("Semua menu", "Favorit", "Terlaris 30 hari"), quick) { quick = it }
     CategoryBar(categories, group) { selected = it }
-    val found = if (scanned != null) listOf(scanned) else
-        s.items.filter {
-            s.inCatalog(it) &&
-                (group == "Semua" || it.group == group) &&
-                it.name.contains(query, true)
-        }
+    val today = java.time.LocalDate.now()
+    val rank = if (quick == "Terlaris 30 hari") remember(s.history, today) { s.bestSellerUnits(today) } else emptyMap()
+    val found = if (scanned != null) listOf(scanned) else s.filteredCatalog(group, query, quick, rank)
     val scroll = rememberLazyListState()
-    LaunchedEffect(query, group) { scroll.scrollToItem(0) }
+    LaunchedEffect(query, group, quick) { scroll.scrollToItem(0) }
     LazyColumn(Modifier.weight(1f), state = scroll) {
         if (found.isEmpty())
             item {
@@ -671,6 +680,7 @@ fun ColumnScope.Catalog(s: Store, vm: Register, manage: () -> Unit) {
                         TextButton({
                             query = ""
                             selected = "Semua"
+                            quick = "Semua menu"
                         }) {
                             Text("Reset filter")
                         }
@@ -678,8 +688,9 @@ fun ColumnScope.Catalog(s: Store, vm: Register, manage: () -> Unit) {
             }
         items(found, key = { it.id }) { p ->
             val count = s.draft.lines.filter { it.id == p.id }.sumOf { it.qty }
-            val enabled = s.available(p)
-            val status = if (enabled) null else when {
+            val available = s.available(p)
+            val enabled = available && s.draft.splitPricing == null
+            val status = if (available) null else when {
                 s.saleIssue(p)?.contains("kedaluwarsa") == true -> "Kedaluwarsa"
                 s.saleIssue(p) != null -> "Nonaktif"
                 else -> "Habis"
@@ -689,7 +700,8 @@ fun ColumnScope.Catalog(s: Store, vm: Register, manage: () -> Unit) {
                     .heightIn(min = 68.dp)
                     .background(if (count > 0) mint else Color.White, round)
                     .clickable(enabled = enabled) {
-                        vm.edit({ if (scanned != null) query = "" }) { it.add(p) }
+                        if (p.modifierGroups.isNotEmpty()) configuring = p
+                        else vm.edit({ if (scanned != null) query = "" }) { it.add(p) }
                     }
                     .padding(horizontal = 12.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -702,7 +714,9 @@ fun ColumnScope.Catalog(s: Store, vm: Register, manage: () -> Unit) {
                         color = if (enabled) ink else muted,
                     )
                     Text(
-                        listOfNotNull(p.group, status).joinToString(" · "),
+                        listOfNotNull(p.group, if (p.favorite) "Favorit" else null,
+                            if (quick == "Terlaris 30 hari") "${rank[p.id] ?: 0L} terjual" else null,
+                            status).joinToString(" · "),
                         color = if (enabled) muted else MaterialTheme.colorScheme.error,
                         fontSize = 13.sp,
                     )
@@ -720,6 +734,14 @@ fun ColumnScope.Catalog(s: Store, vm: Register, manage: () -> Unit) {
                 }
             }
             HorizontalDivider()
+        }
+    }
+
+    configuring?.let { product ->
+        ModifierPicker(s, product, dismiss = { configuring = null }) { selected, note ->
+            vm.edit({ configuring = null; if (scanned != null) query = "" }) {
+                it.add(product, selected, note)
+            }
         }
     }
 }

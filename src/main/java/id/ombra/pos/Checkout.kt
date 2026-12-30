@@ -18,13 +18,16 @@ import androidx.compose.ui.unit.*
 @Composable
 fun ColumnScope.Cart(s: Store, vm: Register, pay: () -> Unit) {
     val b = s.draft
+    val locked = b.splitPricing != null
+    var splitting by remember(b.id) { mutableStateOf(false) }
     var confirm by remember { mutableStateOf(false) }
     var notes by remember { mutableStateOf(false) }
     var edit by remember(b) { mutableStateOf<Int?>(null) }
     var undo by remember(b.id) { mutableStateOf<Pair<Bill, Bill>?>(null) }
     LazyColumn(Modifier.weight(1f), verticalArrangement = gap) {
         item {
-            if (s.has("Takeaway"))
+            if (locked) Text("Tagihan hasil split. Item, pelanggan dan diskon terkunci agar total tetap sama.", color = muted)
+            if (!locked && s.has("Takeaway"))
                 Options(listOf("Dine In", "Takeaway"), if (b.takeaway) "Takeaway" else "Dine In") {
                     mode ->
                     vm.edit { it.switchType(mode == "Takeaway") }
@@ -39,7 +42,9 @@ fun ColumnScope.Cart(s: Store, vm: Register, pay: () -> Unit) {
                             color = muted,
                         )
                     }
-            if (s.has("Pelanggan")) ClientButton(s, vm)
+            if (locked) {
+                if (b.customer.isNotBlank()) PairRow("Pelanggan", b.customer)
+            } else if (s.has("Pelanggan")) ClientButton(s, vm)
             else
                 Field("Nama pelanggan (opsional)", b.customer) { text ->
                     vm.edit { it.copy(draft = it.draft.copy(customer = text)) }
@@ -57,13 +62,13 @@ fun ColumnScope.Cart(s: Store, vm: Register, pay: () -> Unit) {
         itemsIndexed(b.lines) { i, line ->
             HorizontalDivider()
             Row(
-                Modifier.fillMaxWidth().clickable { edit = i }.heightIn(min = 48.dp),
+                Modifier.fillMaxWidth().clickable(enabled = !locked) { edit = i }.heightIn(min = 48.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Column(Modifier.weight(1f)) {
                     Text(line.name, fontWeight = FontWeight.SemiBold)
                     Text(
-                        line.option.ifBlank { "Varian / catatan" },
+                        line.displayOption.ifBlank { "Varian / catatan" },
                         color = green,
                         fontSize = 13.sp,
                     )
@@ -89,6 +94,7 @@ fun ColumnScope.Cart(s: Store, vm: Register, pay: () -> Unit) {
                             }
                         },
                         Modifier.width(52.dp),
+                        enabled = !locked,
                     ) {
                         if (delta < 0 && line.qty == 1)
                             Icon(
@@ -104,8 +110,8 @@ fun ColumnScope.Cart(s: Store, vm: Register, pay: () -> Unit) {
         }
         item {
             if (b.lines.isNotEmpty()) {
-                if (s.has("Diskon")) Discount(s, vm)
-                if (b.fixed > b.fixedLimit || (!s.has("Diskon") && (b.fixed > 0 || b.rate > 0)))
+                if (!locked && s.has("Diskon")) Discount(s, vm)
+                if (!locked && (b.fixed > b.fixedLimit || (!s.has("Diskon") && (b.fixed > 0 || b.rate > 0))))
                     TextButton({
                         vm.edit { it.copy(draft = it.draft.copy(fixed = 0, rate = 0, used = 0)) }
                     }) {
@@ -114,6 +120,8 @@ fun ColumnScope.Cart(s: Store, vm: Register, pay: () -> Unit) {
                 if (b.total != b.subtotal || b.tax > 0 || b.serviceFee > 0)
                     b.breakdown().forEach { PairRow(it.first, money(it.second)) }
             }
+            if (s.has("Open Bill") && b.lines.sumOf { it.qty } > 1)
+                TextButton({ splitting = true }) { Text("Pisah tagihan") }
             TextButton({ notes = true }) { Text(b.note.ifBlank { "+ Tambah catatan" }) }
             if (!b.emptyCart())
                 TextButton({ confirm = true }) {
@@ -125,24 +133,35 @@ fun ColumnScope.Cart(s: Store, vm: Register, pay: () -> Unit) {
         }
     }
     undo?.let { (before, after) ->
-        if (after == b)
+        if (!locked && after == b)
             TextButton({
                 vm.edit({ undo = null }) {
-                    require(it.draft == after) { "Pesanan berubah" }
-                    it.copy(draft = before)
+                    it.undoDraftRemoval(after, before)
                 }
             }) {
                 Text("Urungkan hapus produk")
             }
     }
+    if (splitting) SplitBillPicker(b, { splitting = false }) { counts ->
+        vm.edit({ splitting = false; vm.message = "Tagihan dipisah. Bayar bagian pertama; bagian lain di Open Bill." }) {
+            it.splitDraft(b, counts, vm.actor)
+        }
+    }
     edit?.let { index ->
         val line = b.lines[index]
-        var option by remember(line) { mutableStateOf(line.option) }
-        Popup(line.name, { edit = null }) {
-            Text("Untuk seluruh ${line.qty} item di baris ini. Harga tetap.", color = muted)
-            Options(listOf("Panas", "Es", "Tanpa es"), option) { option = it }
-            Field("Varian atau catatan", option) { option = it }
-            Action("Simpan") { vm.edit({ edit = null }) { it.updateOption(b, index, option) } }
+        val product = s.item(line.id)
+        if (product.modifierGroups.isNotEmpty() || line.modifiers.isNotEmpty()) {
+            ModifierPicker(s, product, line, { edit = null }) { selected, note ->
+                vm.edit({ edit = null }) { it.configureLine(b, index, selected, note) }
+            }
+        } else {
+            var option by remember(line) { mutableStateOf(line.option) }
+            Popup(line.name, { edit = null }) {
+                Text("Untuk seluruh ${line.qty} item di baris ini. Harga tetap.", color = muted)
+                Options(listOf("Panas", "Es", "Tanpa es"), option) { option = it }
+                Field("Varian atau catatan", option) { option = it }
+                Action("Simpan") { vm.edit({ edit = null }) { it.updateOption(b, index, option) } }
+            }
         }
     }
     HorizontalDivider()
@@ -200,6 +219,35 @@ fun ColumnScope.Cart(s: Store, vm: Register, pay: () -> Unit) {
                 notes = false
             }
         }
+}
+
+@Composable
+fun SplitBillPicker(b: Bill, dismiss: () -> Unit, save: (Map<Int, Int>) -> Unit) {
+    var counts by remember(b) { mutableStateOf<Map<Int, Int>>(emptyMap()) }
+    val preview = runCatching { b.splitParts(counts) }
+    Popup("Pisah tagihan", dismiss) {
+        Text("Pilih jumlah tiap item untuk tagihan pertama. Sisanya disimpan di Open Bill. Diskon, pajak, layanan dan harga grosir dialokasikan tanpa mengubah total.")
+        b.lines.forEachIndexed { index, line ->
+            val qty = counts[index] ?: 0
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text(line.name)
+                    if (line.displayOption.isNotBlank()) Text(line.displayOption, color = muted)
+                    Text("${line.qty} × ${money(line.unitPrice)}", color = muted)
+                }
+                TextButton({ counts = counts + (index to qty - 1) }, enabled = qty > 0) { Text("−") }
+                Text(qty.toString())
+                TextButton({ counts = counts + (index to qty + 1) }, enabled = qty < line.qty) { Text("+") }
+            }
+            HorizontalDivider()
+        }
+        preview.getOrNull()?.let { (first, second) ->
+            PairRow("Tagihan pertama", money(first.total))
+            PairRow("Tagihan kedua", money(second.total))
+            PairRow("Total tetap", money(b.total))
+        } ?: Text(preview.exceptionOrNull()?.message.orEmpty(), color = muted)
+        Action("Simpan dua tagihan", preview.isSuccess) { save(counts) }
+    }
 }
 
 @Composable
@@ -390,8 +438,10 @@ fun Payment(s: Store, vm: Register, mode: String, select: (String) -> Unit) {
                 } else if (cashMethod) {
                     if (mixed) {
                         Field("Nominal QRIS", qrText, rupiah = true) { qrText = it }
-                        if (!validQr) Text("QRIS harus lebih dari Rp0 dan kurang dari sisa tagihan.", color = MaterialTheme.colorScheme.error)
-                        else {
+                        if (!validQr) Text(
+                            if (qrText.isBlank()) "Masukkan bagian pembayaran QRIS." else "QRIS harus lebih dari Rp0 dan kurang dari sisa tagihan.",
+                            color = if (qrText.isBlank()) muted else MaterialTheme.colorScheme.error
+                        ) else {
                             PairRow("Sisa tunai", money(cashDue))
                             Toggle("Dana QRIS ${money(qris)} sudah diterima", verified) { verified = it }
                         }
@@ -518,7 +568,7 @@ fun Detail(b: Bill) {
     Text(b.paid.ifEmpty { b.opened })
     b.lines.forEach { line ->
         PairRow("${line.qty} × ${line.name}", money(line.amount))
-        if (line.option.isNotBlank()) Text(line.option, color = muted)
+        if (line.displayOption.isNotBlank()) Text(line.displayOption, color = muted)
         if (line.parts.first().id != line.id)
             Text(line.parts.joinToString { "${it.qty} × ${it.name}" }, color = muted)
     }

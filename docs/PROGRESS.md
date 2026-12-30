@@ -17,3 +17,23 @@ Persentase penyelesaian subfase: **0/14 (0%)** karena belum satu pun subfase 10â
 - [~] Gate sesi pegawai mencegah callback/edit tertunda pada sesi berbeda; tes Android terarah tersedia, belum dieksekusi.
 - [x] Dokumen UAT 26 kasus dibuat, belum ada persetujuan klien.
 - [x] Android QA build, 70/70 unit test lulus (lihat TEST_REPORT); lint 0 error / 10 warning.
+
+## Kandidat 1.5.0 QA
+- [x] 10B: favorit/terlaris, konfigurasi modifier suhu/gula/ukuran/topping dengan harga/bahan dan snapshot, split bill dengan alokasi tepat, merge meja belum dibayar. Tes model/regresi lulus.
+- [x] 10C: konversi kg/L ke g/ml tepat, waste/opname dan audit mutasi, estimasi porsi/HPP.
+- [~] 10D: dashboard laba kotor/hasil operasional, perbandingan periode, ranking, jam ramai, overflow HPP, dan ekspor; PDF/native dan render sedang diuji.
+- [~] 10E/11D: penjagaan sesi lulus Robolectric, validasi settlement, recovery AtomicFile, onboarding Owner dan kegagalan buka data; integrasi Room berikutnya.
+- [x] 11A: simulasi hari kafe, 6 transaksi termasuk split metode/saldo/kasbon/refund, stok dan shift rekonsiliasi.
+- [~] 10G: 85/85 tes unit, build QA dan lint berhasil. Suite Robolectric tambahan sedang berjalan.
+- [?] 11G: dokumen UAT 26 kasus siap; belum ada persetujuan klien.
+- [~] 11Bâ€“F: uji performa, render/perangkat, recovery, rilis dan dokumentasi berjalan.
+Subfase selesai terverifikasi development: 3/14 (21%); fisik, signing dan UAT bukan bagian yang dianggap lulus.
+
+## Verifikasi awal kandidat 2.0.0 (versionCode 12)
+- [x] Audit dev, penjagaan resep split, undo aman, onboarding, 7 render tablet dan 12 layar operasional.
+- [x] 88/88 unit, lint 0 error/9 warning, QA dan release unsigned build lulus.
+- [x] Room legacy/recovery, sesi pegawai dan simulator performa 1k/5k/10k lulus.
+- [~] PDF native tidak didukung oleh Robolectric awal; unit pagination lulus. Capability probe + perangkat fisik.
+- [~] Pindahkan hitung laporan 212 ms (10k data) ke background; rerun semua tes. Uji sqlite full dan kandidat final.
+- [?] Verifikasi printer/scanner/tablet target, upgrade signing asli, persetujuan klien.
+7/14 subfase development terverifikasi penuh pada checkpoint ini; sisanya perlu hasil akhir atau perangkat.
