@@ -83,3 +83,9 @@ Baseline: `main` 6ca4f19 (1.2.1). Phase 7 is audit/business behavior; phase 8 is
 - `main` dan APK rilis 1.2.1 tetap tidak berubah; signing key produksi asli tidak tersedia di checkout ini. Lakukan build/tanda tangan produksi menggunakan kunci yang sama hanya setelah QA. Tidak ada data produksi yang diakses atau diubah.
 
 - `lintQa` berhasil: 0 error, 7 warning (versi dependensi/AGP, Kapt/KSP, aturan ekstraksi data, ikon aplikasi). Tidak meng-upgrade dependency atau mengubah konfigurasi rilis yang telah ada hanya untuk menghilangkan warning. Pengujian fisik tetap tertunda.
+
+## 1.3.0-qa · Meja dan diskon
+
+- `testQaUnitTest assembleQa lintQa` berhasil. 44 tes lulus, termasuk 8 tes baru pada TablesTest. Lint menghasilkan 0 error dan 3 peringatan terkait pengaturan backup Android, KAPT dan ikon aplikasi.
+- APK uji `id.ombra.pos.qa` sudah diverifikasi melalui apksigner dan zipalign. SHA-256 `039350a98b127b80731fca607730950d3891d056471fa98913ff232dcd775d9a`.
+- Skenario perangkat di UJI-FASE-7-8.md masih perlu dijalankan. Belum ada hasil runtime LDPlayer, printer, pemindai atau skrip Windows. Rilis utama tetap 1.2.1.

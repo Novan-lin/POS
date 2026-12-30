@@ -170,8 +170,9 @@ fun Customers(s: Store, vm: Register, checkout: () -> Unit) {
             var method by remember { mutableStateOf("Cash") }
             Field("Dibayar", n, true) { n = it }
             if (s.has("QRIS")) Options(listOf("Cash", "QRIS"), method) { method = it }
-            if (method == "QRIS") Text("Periksa pembayaran di aplikasi merchant.")
-            Action("Catat pembayaran", (n.toLongOrNull() ?: 0) in 1..b.balance) {
+            var verified by remember(b.id, method, n) { mutableStateOf(false) }
+            if (method == "QRIS") Toggle("Dana sudah masuk di aplikasi merchant", verified) { verified = it }
+            Action("Catat pembayaran", (method!="QRIS" || verified) && (n.toLongOrNull() ?: 0) in 1..b.balance) {
                 vm.edit({
                     bill = null
                     vm.message =
@@ -356,8 +357,9 @@ fun Kitchen(s: Store, vm: Register) {
             }
         }
         if (orders.isEmpty()) item { Text("Belum ada pesanan", color = muted) }
-        items(orders) { b ->
-            PairRow("${b.ticket} · ${b.customer}", b.stage)
+        items(orders) { original ->
+            val b = s.location(original)
+            PairRow("${b.ticket} · ${b.atTable()}", b.stage)
             Text("${b.opened} · " + if (b.takeaway) "Takeaway" else "Dine In", color = muted)
             b.lines.forEach { Text("${it.qty} × ${it.name}") }
             if (b.note != "") Text(b.note, color = green)
@@ -369,7 +371,7 @@ fun Kitchen(s: Store, vm: Register) {
                         else -> "Selesai"
                     }
                 Button({
-                    vm.edit { current -> current.advanceKitchen(b) }
+                    vm.edit { current -> current.advanceKitchen(original) }
                 }) {
                     Text("Tandai $next")
                 }

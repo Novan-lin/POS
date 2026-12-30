@@ -76,7 +76,7 @@ fun report(s: Store, start: String, end: String): Map<String, Rows> {
         listOf(
             if (reverse) b.reversed else b.paid,
             "#" + b.number,
-            b.customer,
+            b.atTable(),
             b.method,
             if (reverse) -b.total else b.total,
         )

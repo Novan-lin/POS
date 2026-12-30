@@ -80,3 +80,12 @@ Lihat [checklist fitur dan status pengujian](FASE-7-8.md). Fitur baru saldo titi
 Untuk pengetesan independen, `./gradlew testDebugUnitTest assembleQa` menghasilkan aplikasi **Ombra POS QA** dengan application ID `id.ombra.pos.qa`, terpisah dari `id.ombra.pos`. Instal di emulator atau perangkat uji dengan data contoh; jangan gunakan untuk transaksi sungguhan. APK QA tidak dapat menggantikan rilis produksi. Rilis produksi harus menggunakan signing key lama dan versionCode lebih tinggi setelah lolos QA.
 
 CSV katalog lengkap memuat ID, harga, stok, kedaluwarsa, barcode, status aktif, pajak, grosir, bahan/resep dan bundel. Referensi `ID=jumlah` dipisah koma pada kolom Resep/Paket; untuk produk tanpa referensi ID boleh kosong (dibuat otomatis). Impor hanya menambah, bukan mengganti produk lama; seluruh baris divalidasi sebelum penyimpanan. Templat enam kolom lama tetap didukung. Cadangan terenkripsi tetap format pemulihan penuh (bukan CSV).
+
+## Ombra POS QA 1.3.0
+
+APK uji tersedia pada branch `phase-7-8-continuation` di `releases/Ombra-POS-1.3.0-qa.apk`. Seret file ke LDPlayer lalu pilih **Ombra POS QA**. Gunakan data contoh. APK ini memakai penyimpanan terpisah dari aplikasi utama. Jika Android menolak tanda tangan, jangan hapus aplikasi lama. Cadangkan data QA dan gunakan instance LDPlayer kosong. Skrip Update-LDPlayer.cmd tetap memasang versi utama.
+
+- **Meja** menampilkan 12 meja awal per outlet. Buka Pengaturan > Kelola meja untuk mengubah daftar. Hijau berarti tersedia. Oranye berarti meja memiliki keranjang, Open Bill atau kunjungan yang masih berlangsung.
+- Pilih meja sebelum atau sesudah memilih produk. Meja bersifat opsional pada Dine In. Untuk Open Bill, isi nama atau pilih meja. Pilih meja yang memiliki Open Bill untuk melanjutkan tagihan. Setelah pembayaran, Tambah pesanan membuat transaksi baru. Gunakan Pindah meja untuk memindahkan kunjungan ke meja kosong.
+- Setelah tamu pergi, periksa semua tagihan, pilih **Selesai Meja** dan konfirmasi. Pembayaran, refund dan status dapur tidak menutup kunjungan. Pembatalan keranjang baru yang belum pernah disimpan atau dibayar membatalkan pilihan sementara.
+- Diskon member menerima persen bulat 0–100. Hapus isi kolom sebelum mengganti angka. Sebelum menyimpan pengaturan fitur, kosongkan keranjang dan selesaikan Open Bill. Potongan manual persen dan member menggunakan tarif tertinggi. Diskon nominal dapat ditambahkan.

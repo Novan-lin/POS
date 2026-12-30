@@ -39,3 +39,11 @@ fun Store.applyDiscount(rate: Int, fixed: Long): Store {
     require(rate in 0..100 && fixed in 0..draft.subtotal && (rate == 0 || fixed == 0L)) { "Periksa nilai diskon" }
     return copy(draft=draft.copy(rate=rate, fixed=fixed, used=0L))
 }
+
+fun Rules.withPercentages(dineText:String,takeText:String,memberText:String):Rules? {
+ fun rate(text:String)=text.toIntOrNull()?.takeIf{it in 0..100}
+ return copy(
+ dine=if("Layanan" in features)rate(dineText)?:return null else dine,
+ take=if("Layanan" in features)rate(takeText)?:return null else take,
+ member=if("Membership" in features)rate(memberText)?:return null else member)
+}

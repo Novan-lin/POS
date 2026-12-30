@@ -39,6 +39,7 @@ fun receiptText(shop: Shop, b: Bill?, kitchen: Boolean = false): String = buildS
         line("#${b.number} ${b.paid.ifBlank{b.opened}}")
         if (b.queue > 0) line("Antrean ${b.ticket}")
         if (b.staff.isNotEmpty()) line("Kasir: ${b.staff}")
+        if(b.table.isNotBlank())line("Meja ${b.table}")
         line(b.customer)
         line(if (b.takeaway) "Takeaway" else "Dine In")
         if (b.reversed.isNotBlank()) line("REFUND ${b.reversed}")
@@ -152,6 +153,7 @@ fun Settings(s: Store, vm: Register) {
         OutletPanel(s, vm)
         HorizontalDivider()
         Modules(s, vm)
+        TableSettings(s,vm)
         if (s.has("Diskon")) DiscountSettings(s, vm)
         Title("Profil dan struk", 18)
         Toggle("Ringkas struk", shop.compact) { v ->

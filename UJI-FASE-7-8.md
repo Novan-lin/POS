@@ -22,3 +22,16 @@ Gunakan APK **Ombra POS QA** (`id.ombra.pos.qa`) pada emulator/perangkat uji. In
 | UI/responsif | Seluruh menu: Kasir, Open Bill, Riwayat, Produk, Inventori, Pengeluaran, Laporan, Pengaturan, Shift, Pegawai, Pelanggan, Pesanan. Cek 320/360/720/840/1090 dp, portrait/landscape, font besar, keyboard tampil, scroll dialog, tombol dapat ditekan serta nilai rupiah tidak terpotong. Cek dialog pilih saldo, menu outlet, preset diskon, dan impor CSV. |
 
 Catat tiap skenario sebagai PASS/FAIL, versi APK, model perangkat, Android, ukuran layar, printer dan bukti hasil. Unit test tidak menggantikan tes fisik. Jangan nyatakan rilis produksi siap sebelum pengujian perangkat dan tanda tangan rilis diverifikasi.
+
+## Uji penerimaan 1.3.0 QA · Meja dan member
+
+Gunakan data contoh di **Ombra POS QA**. Pastikan ada produk Rp20.000 tanpa pajak, layanan, grosir atau promo. Buka shift jika aktif. Simpan hasil aktual dan foto layar bila perilaku berbeda.
+
+1. Di Pengaturan > Fitur, layanan dan pembayaran, aktifkan Membership. Kosongkan kolom Diskon member lalu ketik angka 1. Simpan dan buka ulang. Ulangi untuk angka 2 hingga 9. Kolom kosong dan 101 harus menonaktifkan tombol simpan. Pastikan 0 dan 10 tetap diterima.
+2. Pilih 5%, lalu daftarkan member. Di Kasir pilih member dan satu produk. Buka Dine In > Pilih meja > 01. Total harus Rp19.000. Simpan Bill. Meja 01 berwarna oranye dan menampilkan Open Bill. Tutup dan buka kembali aplikasi. Meja dan potongan harus tetap sama.
+3. Buka 01 lewat Meja dan tambahkan produk kedua. Simpan lagi. Harus ada satu bill senilai Rp38.000. Pindahkan ke meja 03. Cek tiket dapur, riwayat dan struk. Meja 01 sekarang bebas. Bayar tanpa transaksi sungguhan. Meja 03 tetap terisi sampai Selesai Meja.
+4. Pilih meja 03 lagi dan tekan Tambah pesanan. Pastikan transaksi pertama tidak ditagih ulang. Pindah setelah membayar harus menjaga nomor pada struk lama dan memakai meja baru pada tiket dapur aktif. Pastikan pesanan bisa dilanjutkan hingga Selesai.
+5. Coba memindahkan ke meja terisi dan menyelesaikan meja dengan tagihan terbuka. Kedua tindakan harus ditolak. Setelah tagihan diselesaikan, tekan Selesai Meja dan konfirmasi. Pengunjung selanjutnya tidak boleh melihat transaksi sebelumnya di panel meja.
+6. Coba Open Bill tanpa nama menggunakan nomor meja. Coba Takeaway dari keranjang baru. Pilihan meja dan nomor meja pada tiket Takeaway harus hilang.
+7. Owner dapat menambah, mengganti nama dan menghapus meja kosong. Nama duplikat harus ditolak. Pastikan Kasir tidak memiliki akses ke pengaturan meja. Pastikan setiap outlet menyimpan meja masing-masing.
+8. Verifikasi centang dana QRIS masuk wajib dikonfirmasi manual sebelum transaksi atau pelunasan kasbon. Ubah nominal pelunasan dan pastikan konfirmasi direset. Uji titipan sebagian lalu ubah uang diterima menjadi uang pas agar titipan sebelumnya tidak terbawa.

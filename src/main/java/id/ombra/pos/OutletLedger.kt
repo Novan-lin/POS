@@ -25,7 +25,7 @@ fun Store.createOutlet(label: String, actor: String): Store {
 fun Store.switchOutlet(targetId: String, actor: String): Store {
     checkOutletOwner(actor)
     require(activeShift == null) { "Tutup shift outlet ini dahulu" }
-    require(draft.lines.isEmpty() && draft.customer.isEmpty() && draft.note.isEmpty()) {
+    require(draft.emptyCart()) {
         "Simpan atau kosongkan keranjang dahulu"
     }
     val target = requireNotNull(inactiveOutlets.find { it.outletId == targetId }) { "Outlet tidak ditemukan" }

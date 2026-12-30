@@ -54,6 +54,7 @@ val screens =
         "Pegawai",
         "Pelanggan",
         "Pesanan",
+        "Meja",
     )
 val icons =
     listOf(
@@ -69,6 +70,7 @@ val icons =
         Icons.Default.Person,
         Icons.Default.AccountBox,
         Icons.Default.MoreVert,
+        Icons.Default.Place,
     )
 
 class MainActivity : ComponentActivity() {
@@ -277,7 +279,7 @@ fun App(vm: Register) {
                             28.sp,
                             fontWeight = FontWeight.Black,
                         )
-                        listOf(0, 11, 1, 2, 8, 3, 4, 5, 10, 9, 6, 7)
+                        listOf(0, 12, 11, 1, 2, 8, 3, 4, 5, 10, 9, 6, 7)
                             .filter { allowed(it) }
                             .forEach { i ->
                                 val name = screens[i]
@@ -418,6 +420,7 @@ fun App(vm: Register) {
                             9 -> Team(s, vm)
                             10 -> Customers(s, vm) { go(0) }
                             11 -> Kitchen(s, vm)
+                            12 -> TablesScreen(s, vm) { go(0) }
                         }
                     }
                     if (wide && screen == 0) {

@@ -26,16 +26,9 @@ fun ColumnScope.Cart(s: Store, vm: Register, pay: () -> Unit) {
             if (s.has("Takeaway"))
                 Options(listOf("Dine In", "Takeaway"), if (b.takeaway) "Takeaway" else "Dine In") {
                     mode ->
-                    vm.edit {
-                        it.copy(
-                            draft =
-                                it.draft.copy(
-                                    takeaway = mode == "Takeaway",
-                                    service = it.service(mode == "Takeaway"),
-                                )
-                        )
-                    }
+                    vm.edit { it.switchType(mode=="Takeaway") }
                 }
+            if (!b.takeaway) TablePicker(s, vm)
         }
         if (b.lines.isEmpty())
             item {
@@ -73,7 +66,7 @@ fun ColumnScope.Cart(s: Store, vm: Register, pay: () -> Unit) {
                     b.breakdown().forEach { PairRow(it.first, money(it.second)) }
             }
             TextButton({ notes = true }) { Text(b.note.ifBlank { "+ Tambah catatan" }) }
-            if (b.lines.isNotEmpty() || b.customer.isNotEmpty() || b.note.isNotEmpty())
+            if (!b.emptyCart())
                 TextButton({ confirm = true }) {
                     Text(
                         if (s.open.any { it.id == b.id }) "Tutup tanpa menyimpan perubahan"
@@ -129,13 +122,15 @@ fun Payment(s: Store, vm: Register, mode: String, select: (String) -> Unit) {
     var amount by rememberSaveable { mutableStateOf("") }
     val cash = amount.toLongOrNull() ?: 0L
     var saldoText by rememberSaveable(b.id) { mutableStateOf("") }
-    var saveText by rememberSaveable(b.id, mode) { mutableStateOf("") }
+    var saveText by rememberSaveable(b.id, mode, cash) { mutableStateOf("") }
     val balance = if (s.has("Saldo titipan") && s.has("Pelanggan") && b.client.isNotBlank()) s.walletBalance(b.client) else 0L
     val saldo = saldoText.toLongOrNull() ?: 0L
     val due = b.total - saldo
     val saved = saveText.toLongOrNull() ?: 0L
+    var verified by remember(b.id,mode,due){mutableStateOf(false)}
     val validSaldo = saldo in 0..minOf(balance, b.total)
     Popup(mode, { select("") }) {
+        if (b.table.isNotEmpty()) Text(b.atTable())
         Title(money(b.total), 28)
         if (mode == "Pilih metode") {
             if (balance > 0L) {
@@ -227,13 +222,16 @@ fun Payment(s: Store, vm: Register, mode: String, select: (String) -> Unit) {
                     if (saved in 0..(cash-due)) PairRow("Kembali tunai", money(cash-due-saved))
                     else Text("Titipan melebihi kembalian", color = MaterialTheme.colorScheme.error)
                 }
-            } else if (mode == "QRIS") Text("Periksa pembayaran ${money(due)} di aplikasi merchant.")
+            } else if (mode == "QRIS") {
+                Text("Periksa pembayaran di aplikasi merchant.")
+                Toggle("Dana ${money(due)} sudah masuk",verified){verified=it}
+            }
             else Text("Tagihan dibayar dari saldo titipan pelanggan.")
             Action(
                 if (mode == "Cash") "Selesaikan Pembayaran" else "Transaksi Selesai",
                 validSaldo && when (mode) {
                     "Saldo" -> due == 0L && saldo > 0L
-                    "QRIS" -> due > 0L || saldo == 0L
+                    "QRIS" -> verified && (due > 0L || saldo == 0L)
                     "Kasbon" -> saldo == 0L && cash < b.total
                     else -> cash >= due && saved in 0..(cash-due)
                 },
@@ -260,7 +258,7 @@ fun Payment(s: Store, vm: Register, mode: String, select: (String) -> Unit) {
 @Composable
 fun Detail(b: Bill) {
     if (b.queue > 0) Title("Antrean ${b.ticket}", 18)
-    Text("#${b.number}  ${b.customer}  •  " + if (b.takeaway) "Takeaway" else "Dine In")
+    Text("#${b.number}  ${b.atTable()}  •  " + if (b.takeaway) "Takeaway" else "Dine In")
     Text(b.paid.ifEmpty { b.opened })
     b.lines.forEach { line ->
         PairRow("${line.qty} × ${line.name}", money(line.amount))
@@ -298,13 +296,13 @@ fun Orders(s: Store, vm: Register, open: Boolean, resume: () -> Unit) {
         (if (open) s.open else s.history).filter {
             (it.number.contains(query, true) ||
                 it.ticket.contains(query, true) ||
-                it.customer.contains(query, true)) &&
+                it.atTable().contains(query, true)) &&
                 (method == "Semua" || it.method == method) &&
                 it.paid.ifBlank { it.reversed }.startsWith(date)
         }
     LazyColumn(verticalArrangement = gap) {
         item {
-            Field("Cari nama atau nomor", query) { query = it }
+            Field("Cari nama, nomor atau meja", query) { query = it }
             if (!open) {
                 Field("Tanggal YYYY-MM-DD", date) { date = it }
                 Options(listOf("Semua", "Cash", "QRIS", "Kasbon", "Saldo"), method) { method = it }
@@ -313,7 +311,7 @@ fun Orders(s: Store, vm: Register, open: Boolean, resume: () -> Unit) {
         if (orders.isEmpty()) item { Text("Belum ada transaksi yang cocok") }
         items(orders) { b ->
             Column(Modifier.fillMaxWidth().clickable { detail = b }.padding(vertical = 9.dp)) {
-                PairRow("${b.ticket}  ${b.customer}", money(b.total))
+                PairRow("${b.ticket}  ${b.atTable()}", money(b.total))
                 val status =
                     when {
                         open -> "${b.lines.sumOf { it.qty }} item · ${b.stage}"
@@ -341,7 +339,7 @@ fun Orders(s: Store, vm: Register, open: Boolean, resume: () -> Unit) {
                         val d = current.draft
                         require(
                             d.id == b.id ||
-                                (d.lines.isEmpty() && d.customer.isEmpty() && d.note.isEmpty())
+                                d.emptyCart()
                         ) {
                             "Simpan atau kosongkan keranjang dahulu"
                         }
@@ -349,7 +347,7 @@ fun Orders(s: Store, vm: Register, open: Boolean, resume: () -> Unit) {
                     }
                 }
             else if (b.paid.isNotBlank()) PrintButton(vm, s.receiptShop(), b)
-            if (s.has("Dapur") && b.reversed.isEmpty()) PrintButton(vm, s.receiptShop(), b, true)
+            if (s.has("Dapur") && b.reversed.isEmpty()) PrintButton(vm, s.receiptShop(), s.location(b), true)
             if (b.reversed.isEmpty() && vm.manager) {
                 val label = if (open) "Batalkan bill" else "Refund penuh"
                 if (!reverse) TextButton({ reverse = true }) { Text(label) }

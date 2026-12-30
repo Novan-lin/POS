@@ -77,6 +77,8 @@ data class Bill(
     val opened: String = now(),
     val customer: String = "",
     val takeaway: Boolean = false,
+    val table: String = "",
+    val visit: String = "",
     val note: String = "",
     val lines: List<Line> = emptyList(),
     val paid: String = "",
@@ -211,6 +213,8 @@ data class Store(
     val outletId: String = "utama",
     val outletLabel: String = "Outlet utama",
     val inactiveOutlets: List<Store> = emptyList(),
+    val tables: List<String> = defaultTables(),
+    val seated: Map<String, String> = emptyMap(),
 ) {
     val activeShift
         get() = shifts.firstOrNull()?.takeIf { it.close.isEmpty() }
@@ -354,12 +358,13 @@ data class Store(
 
     fun saveBill(): Store {
         require(has("Open Bill")) { "Open Bill sedang nonaktif" }
-        require(draft.customer.isNotBlank() && draft.lines.isNotEmpty()) {
-            "Isi nama pelanggan dan pesanan"
+        require((draft.customer.isNotBlank() || draft.table.isNotEmpty()) && draft.lines.isNotEmpty()) {
+            "Pilih meja atau isi nama pelanggan, lalu tambahkan produk"
         }
         checkCustomer(draft)
         checkStock(draft)
         return copy(
+            seated = seat(draft),
             open = listOf(numbered(draft)) + open.filterNot { it.id == draft.id },
             draft = Bill(),
         )
@@ -442,6 +447,7 @@ data class Store(
             copy(
                 draft = Bill(),
                 open = open.filterNot { it.id == id },
+                seated = seat(bill),
                 history = listOf(bill) + history,
                 wallet = wallet + buildList {
                     if (saldo > 0) add(WalletEntry(bill.client, -saldo, 0, "Bayar pesanan", paidAt, shift, who, bill.id))
@@ -507,7 +513,8 @@ data class Store(
         require(version == 1 && shop.name.isNotBlank() && shop.width in listOf(32, 48))
         require(items.map { it.id }.distinct().size == items.size)
         require((open + history).map { it.id }.distinct().size == open.size + history.size)
-        require(open.all { it.paid.isEmpty() && it.reversed.isEmpty() && it.customer.isNotBlank() })
+        checkTables()
+        require(open.all { it.paid.isEmpty() && it.reversed.isEmpty() && (it.customer.isNotBlank() || it.table.isNotEmpty()) })
         require(history.none { it.id == draft.id })
         items.forEach { put(it) }
         (open + history + draft).forEach { bill ->

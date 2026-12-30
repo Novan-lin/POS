@@ -251,22 +251,21 @@ fun Modules(s: Store, vm: Register) {
             (Rules().features + "Shift").sorted().forEach { f ->
                 Toggle(f, f in r.features) { v -> r = r.toggleFeature(f, v) }
             }
-            fun clean(t: String) = t.toIntOrNull()?.coerceAtMost(100) ?: 0
+            var dine by remember { mutableStateOf(r.dine.toString()) }
+            var take by remember { mutableStateOf(r.take.toString()) }
+            var member by remember { mutableStateOf(r.member.toString()) }
             if ("Layanan" in r.features) {
-                Field("Layanan Dine In (%)", r.dine.toString(), true) {
-                    r = r.copy(dine = clean(it))
-                }
-                Field("Layanan Takeaway (%)", r.take.toString(), true) {
-                    r = r.copy(take = clean(it))
-                }
+                Field("Layanan Dine In (%)", dine, true) { dine = it }
+                Field("Layanan Takeaway (%)", take, true) { take = it }
             }
             if ("Membership" in r.features)
-                Field("Diskon member (%)", r.member.toString(), true) {
-                    r = r.copy(member = clean(it))
-                }
+                Field("Diskon member (%)", member, true) { member = it }
+            val rates = r.withPercentages(dine, take, member)
+            if (rates == null) Text("Isi persentase 0 sampai 100.",color=MaterialTheme.colorScheme.error)
             Field("Label Cash", r.cashLabel) { r = r.copy(cashLabel = it) }
             Field("Label QRIS", r.qrLabel) { r = r.copy(qrLabel = it) }
-            Action("Simpan fitur") {
+            Action("Simpan fitur", rates != null) {
+                val updated = requireNotNull(rates)
                 vm.edit({ open = false }) {
                     require(it.draft.lines.isEmpty() && it.open.isEmpty()) {
                         "Selesaikan pesanan terbuka dahulu"
@@ -292,7 +291,7 @@ fun Modules(s: Store, vm: Register) {
                     val draft = it.draft
                     val next =
                         it.copy(
-                            rules = r,
+                            rules = updated,
                             draft =
                                 draft.copy(
                                     takeaway = draft.takeaway && "Takeaway" in r.features,
