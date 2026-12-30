@@ -17,11 +17,13 @@ fun Transfer(vm: Register, s: Store, client: Boolean) {
     val resolver = LocalContext.current.contentResolver
     var show by remember { mutableStateOf(false) }
     var template by remember { mutableStateOf(false) }
+    var requestSession by remember { mutableLongStateOf(vm.session) }
     val save =
         rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/csv")) { uri
             ->
             if (uri != null)
                 vm.task {
+                    require(vm.session == requestSession && vm.manager) { "Sesi pegawai berubah" }
                     withContext(Dispatchers.IO) {
                         requireNotNull(resolver.openOutputStream(uri)).bufferedWriter().use { out ->
                             out.appendLine(if (client) header(true) else catalogHeader)
@@ -36,6 +38,8 @@ fun Transfer(vm: Register, s: Store, client: Boolean) {
         rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
             if (uri != null)
                 vm.task {
+                    val expected = requestSession
+                    require(vm.session == expected && vm.manager) { "Sesi pegawai berubah" }
                     val updated =
                         withContext(Dispatchers.IO) {
                             val lines =
@@ -64,8 +68,8 @@ fun Transfer(vm: Register, s: Store, client: Boolean) {
                     vm.edit({
                         show = false
                         vm.message = "Impor selesai"
-                    }) {
-                        require(it == s)
+                    }, expectedSession = expected) {
+                        require(vm.manager && it == s) { "Data atau sesi berubah. Impor ulang." }
                         updated
                     }
                 }
@@ -81,6 +85,7 @@ fun Transfer(vm: Register, s: Store, client: Boolean) {
             )
             OutlinedButton({
                 template = true
+                requestSession = vm.session
                 save.launch(if (client) "pelanggan.csv" else "produk.csv")
             }) {
                 Text("Unduh templat")
@@ -88,10 +93,11 @@ fun Transfer(vm: Register, s: Store, client: Boolean) {
             if (!client)
                 OutlinedButton({
                     template = false
+                    requestSession = vm.session
                     save.launch("katalog.csv")
                 }) {
                     Text("Ekspor katalog")
                 }
-            Action("Impor CSV") { read.launch(arrayOf("*/*")) }
+            Action("Impor CSV") { requestSession = vm.session; read.launch(arrayOf("*/*")) }
         }
 }

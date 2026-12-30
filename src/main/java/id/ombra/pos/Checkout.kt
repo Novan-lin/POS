@@ -208,15 +208,21 @@ fun Payment(s: Store, vm: Register, mode: String, select: (String) -> Unit) {
     var amount by rememberSaveable { mutableStateOf("") }
     val cash = amount.toLongOrNull() ?: 0L
     var saldoText by rememberSaveable(b.id) { mutableStateOf("") }
-    var saveText by rememberSaveable(b.id, mode, cash) { mutableStateOf("") }
+    var qrText by rememberSaveable(b.id, mode) { mutableStateOf("") }
+    val mixed = mode == "Kombinasi"
+    val cashMethod = mode == "Cash" || mixed
+    val qris = if (mixed) qrText.toLongOrNull() ?: 0L else 0L
+    var saveText by rememberSaveable(b.id, mode, cash, qris) { mutableStateOf("") }
     val balance =
         if (s.has("Saldo titipan") && s.has("Pelanggan") && b.client.isNotBlank())
             s.walletBalance(b.client)
         else 0L
     val saldo = saldoText.toLongOrNull() ?: 0L
     val due = b.total - saldo
+    val validQr = !mixed || qris in 1 until due
+    val cashDue = if (validQr) due - qris else due
     val saved = saveText.toLongOrNull() ?: 0L
-    var verified by remember(b.id, mode, due) { mutableStateOf(false) }
+    var verified by remember(b.id, mode, due, qris) { mutableStateOf(false) }
     val validSaldo = saldo in 0..minOf(balance, b.total)
     var ownerPin by remember(b, mode) { mutableStateOf("") }
     var reason by remember(b, mode) { mutableStateOf("") }
@@ -229,6 +235,7 @@ fun Payment(s: Store, vm: Register, mode: String, select: (String) -> Unit) {
     val heading =
         when (mode) {
             "Cash" -> "Pembayaran tunai"
+            "Kombinasi" -> "Tunai + QRIS"
             "Pilih metode" -> "Metode pembayaran"
             else -> mode
         }
@@ -236,9 +243,9 @@ fun Payment(s: Store, vm: Register, mode: String, select: (String) -> Unit) {
         if (choosing) null
         else
             ({
-                if (mode == "Cash") {
-                    val short = cash < due
-                    val change = if (short) due - cash else (cash - due - saved).coerceAtLeast(0L)
+                if (cashMethod) {
+                    val short = cash < cashDue
+                    val change = if (short) cashDue - cash else (cash - cashDue - saved).coerceAtLeast(0L)
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                         Text(
                             if (short) "Kurang"
@@ -259,7 +266,8 @@ fun Payment(s: Store, vm: Register, mode: String, select: (String) -> Unit) {
                             "Saldo" -> due == 0L && saldo > 0L
                             "QRIS" -> verified && (due > 0L || saldo == 0L)
                             "Kasbon" -> saldo == 0L && cash < b.total
-                            else -> cash >= due && saved in 0..(cash - due)
+                            "Kombinasi" -> validQr && verified && cash >= cashDue && saved in 0..(cash - cashDue)
+                            else -> cash >= cashDue && saved in 0..(cash - cashDue)
                         },
                 ) {
                     vm.submitPayment({
@@ -277,9 +285,10 @@ fun Payment(s: Store, vm: Register, mode: String, select: (String) -> Unit) {
                                 },
                                 vm.actor,
                                 saldo,
-                                if (mode == "Cash") saved else 0L,
+                                if (cashMethod) saved else 0L,
                                 ownerPin,
                                 reason,
+                                qris = qris,
                             )
                             .log(vm.actor, "$mode #${b.number}")
                     }
@@ -296,6 +305,7 @@ fun Payment(s: Store, vm: Register, mode: String, select: (String) -> Unit) {
                         {
                             select("Pilih metode")
                             amount = ""
+                            qrText = ""
                         },
                         enabled = !vm.paying,
                     ) {
@@ -347,6 +357,13 @@ fun Payment(s: Store, vm: Register, mode: String, select: (String) -> Unit) {
                             }
                         }
                 }
+                if (s.has("QRIS"))
+                    OutlinedButton(
+                        { select("Kombinasi") },
+                        Modifier.fillMaxWidth().heightIn(min = 48.dp),
+                        enabled = validSaldo && due > 1L,
+                        shape = round,
+                    ) { Text("Tunai + QRIS") }
                 if (s.has("Kasbon"))
                     TextButton(
                         { if (b.client.isBlank()) chooseClient = true else select("Kasbon") },
@@ -370,14 +387,22 @@ fun Payment(s: Store, vm: Register, mode: String, select: (String) -> Unit) {
                             color = MaterialTheme.colorScheme.error,
                         )
                     else PairRow("Sisa piutang", money(b.total - cash))
-                } else if (mode == "Cash") {
+                } else if (cashMethod) {
+                    if (mixed) {
+                        Field("Nominal QRIS", qrText, rupiah = true) { qrText = it }
+                        if (!validQr) Text("QRIS harus lebih dari Rp0 dan kurang dari sisa tagihan.", color = MaterialTheme.colorScheme.error)
+                        else {
+                            PairRow("Sisa tunai", money(cashDue))
+                            Toggle("Dana QRIS ${money(qris)} sudah diterima", verified) { verified = it }
+                        }
+                    }
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                         Text("Uang diterima", Modifier.weight(1f))
                         Title(money(cash), 24)
                     }
                     Row(Modifier.horizontalScroll(rememberScrollState())) {
-                        TextButton({ amount = due.toString() }) { Text("Uang pas") }
-                        suggestions(due).forEach { n ->
+                        TextButton({ amount = cashDue.toString() }) { Text("Uang pas") }
+                        suggestions(cashDue).forEach { n ->
                             TextButton({ amount = n.toString() }) { Text(money(n)) }
                         }
                     }
@@ -413,16 +438,16 @@ fun Payment(s: Store, vm: Register, mode: String, select: (String) -> Unit) {
                             }
                         }
                     if (
-                        cash > due &&
+                        validQr && cash > cashDue &&
                             b.client.isNotBlank() &&
                             s.has("Pelanggan") &&
                             s.has("Saldo titipan")
                     ) {
                         Field("Titip kembalian (opsional)", saveText, rupiah = true) { saveText = it }
-                        TextButton({ saveText = (cash - due).toString() }) {
+                        TextButton({ saveText = (cash - cashDue).toString() }) {
                             Text("Titip semua kembalian")
                         }
-                        if (saved !in 0..(cash - due))
+                        if (saved !in 0..(cash - cashDue))
                             Text(
                                 "Titipan melebihi kembalian",
                                 color = MaterialTheme.colorScheme.error,
@@ -465,7 +490,11 @@ fun ReceiptSummary(s: Store, b: Bill, vm: Register) {
     ) {
         Title(money(b.total), 30)
         if (b.balance > 0) PairRow("Sisa tagihan", money(b.balance))
-        if (b.method == "Cash") {
+        if (b.method == "Kombinasi") {
+            PairRow("Tunai", money(b.cashPart))
+            PairRow("QRIS", money(b.qrisPart))
+        }
+        if (b.method in listOf("Cash", "Kombinasi")) {
             Text("Kembalian tunai", color = muted)
             Title(money(b.cashChange), 26)
             if (b.changeSaved > 0) PairRow("Dititipkan", money(b.changeSaved))
@@ -504,9 +533,13 @@ fun Detail(b: Bill) {
     PairRow("Total ${b.method}", money(b.total))
     if (b.saldoUsed > 0L) {
         PairRow("Dari saldo titipan", money(b.saldoUsed))
-        if (b.method != "Saldo") PairRow("Dari ${b.method}", money(b.total - b.saldoUsed))
+        if (b.method !in listOf("Saldo", "Kombinasi")) PairRow("Dari ${b.method}", money(b.total - b.saldoUsed))
     }
-    if (b.method == "Cash") {
+    if (b.method == "Kombinasi") {
+        PairRow("Tunai", money(b.cashPart))
+        PairRow("QRIS", money(b.qrisPart))
+    }
+    if (b.method in listOf("Cash", "Kombinasi")) {
         PairRow("Uang diterima", money(b.received))
         PairRow("Kembalian tunai", money(b.cashChange))
         if (b.changeSaved > 0L) PairRow("Dititipkan", money(b.changeSaved))
@@ -546,7 +579,7 @@ fun Orders(s: Store, vm: Register, open: Boolean, resume: (Boolean) -> Unit) {
             Field("Cari nama, nomor atau meja", query) { query = it }
             if (!open) {
                 CalendarField("Tanggal transaksi", date, emptyLabel = "Semua tanggal") { date = it }
-                Options(listOf("Semua", "Cash", "QRIS", "Kasbon", "Saldo"), method) { method = it }
+                Options(listOf("Semua", "Cash", "QRIS", "Kombinasi", "Kasbon", "Saldo"), method) { method = it }
             }
         }
         if (orders.isEmpty()) item { Text("Belum ada transaksi yang cocok") }

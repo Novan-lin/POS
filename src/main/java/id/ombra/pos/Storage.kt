@@ -102,6 +102,9 @@ class Register(app: Application) : AndroidViewModel(app) {
         private set
 
     var user by mutableStateOf("")
+        private set
+    var session by mutableLongStateOf(0L)
+        private set
     val actor
         get() = user.ifEmpty { "Owner" }
 
@@ -117,7 +120,15 @@ class Register(app: Application) : AndroidViewModel(app) {
                 data?.staff?.any { it.enabled && it.name == user && it.role == "Supervisor" } ==
                     true
 
+    fun login(name: String) {
+        require(data?.staff?.any { it.name == name && it.enabled } == true) { "Pegawai tidak aktif" }
+        session++
+        user = name
+        receipt = null
+    }
+
     fun logout() {
+        session++
         user = ""
         receipt = null
     }
@@ -152,21 +163,31 @@ class Register(app: Application) : AndroidViewModel(app) {
     fun submitPayment(done: () -> Unit, change: (Store) -> Store) {
         if (paying) return
         paying = true
-        persist(done, change, true)
+        persist(done, change, true, session)
     }
 
-    fun edit(done: () -> Unit = {}, change: (Store) -> Store) = persist(done, change, false)
+    fun edit(done: () -> Unit = {}, expectedSession: Long = session, change: (Store) -> Store) =
+        persist(done, change, false, expectedSession)
 
-    private fun persist(done: () -> Unit, change: (Store) -> Store, payment: Boolean) {
+    private fun persist(
+        done: () -> Unit,
+        change: (Store) -> Store,
+        payment: Boolean,
+        expectedSession: Long,
+    ) {
         val outlet = data?.outletId
         task {
             try {
                 mutex.withLock {
+                    require(session == expectedSession) { "Sesi pegawai berubah. Ulangi tindakan." }
                     val previous = requireNotNull(data)
                     require(previous.outletId == outlet) { "Outlet berubah, buka ulang halaman" }
                     val next = change(previous)
                     withContext(Dispatchers.IO) { ledger.save(previous, next) }
                     data = next
+                    // A transaction already saving may finish after logout. Keep it durable, but
+                    // never show the former session's receipt/dialog or invoke a stale callback.
+                    if (session != expectedSession) return@withLock
                     if (
                         previous.draft.id == next.draft.id &&
                             next.draft.lines.isNotEmpty() &&

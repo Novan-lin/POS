@@ -9,3 +9,11 @@
 - [ ] 10B, 10D–10G, 11A–11G: belum selesai.
 
 Persentase penyelesaian subfase: **0/14 (0%)** karena belum satu pun subfase 10–11 selesai seluruhnya dan terverifikasi. Milestone awal di atas tidak disamakan dengan kelulusan subfase.
+
+## Lanjutan setelah reset kuota
+- [x] Android SDK 35, Build Tools 35, JDK 21 penuh dan Gradle 8.10.2 siap.
+- [x] Cash+QRIS satu invoice; pembagian settlement, saldo/kembalian, shift/refund, struk dan aturan QRIS diuji dalam 3 regresi.
+- [x] Perbaikan jumlah pemakaian bahan periode besar; 10.000 transaksi, 3 miliar unit, XLSX numerik dan retur.
+- [~] Gate sesi pegawai mencegah callback/edit tertunda pada sesi berbeda; tes Android terarah tersedia, belum dieksekusi.
+- [x] Dokumen UAT 26 kasus dibuat, belum ada persetujuan klien.
+- [x] Android QA build, 70/70 unit test lulus (lihat TEST_REPORT); lint 0 error / 10 warning.

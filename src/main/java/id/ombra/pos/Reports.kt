@@ -55,6 +55,19 @@ fun report(s: Store, start: String, end: String): Map<String, Rows> {
                 }
         }
     val hpp = sales.sumOf { cost(it, false) } - refunds.sumOf { cost(it, true) }
+    // Aggregate consumption once, not once per ingredient. Int quantities are per bill;
+    // across a long reporting period they can exceed Int.MAX_VALUE.
+    val usedIngredients = mutableMapOf<String, Long>()
+    fun recordUsage(bill: Bill, reversed: Boolean) {
+        bill.needs.forEach { (id, quantity) ->
+            if (!reversed || id in bill.returned) {
+                val delta = if (reversed) -quantity.toLong() else quantity.toLong()
+                usedIngredients[id] = Math.addExact(usedIngredients[id] ?: 0L, delta)
+            }
+        }
+    }
+    sales.forEach { recordUsage(it, false) }
+    refunds.forEach { recordUsage(it, true) }
     val summary: Rows =
         listOf(
             listOf("Periode", "$start hingga $end"),
@@ -171,8 +184,8 @@ fun report(s: Store, start: String, end: String): Map<String, Rows> {
                         listOf(
                             p.name,
                             p.unit,
-                            sales.sumOf { it.needs[p.id] ?: 0 } -
-                                refunds.filter { p.id in it.returned }.sumOf { it.needs[p.id] ?: 0 },
+                            // A non-currency integer Number remains numeric in XLSX and has no Rp prefix in UI/PDF.
+                            (usedIngredients[p.id] ?: 0L).toBigInteger(),
                         )
                     }),
         "Shift" to

@@ -30,10 +30,14 @@ fun SignIn(s: Store, vm: Register) {
                     busy = true
                     val target = user
                     val input = pin
+                    val session = vm.session
                     vm.task {
                         val valid = withContext(Dispatchers.Default) { target.matches(input) }
                         if (valid)
-                            vm.edit({ vm.user = target.name }) {
+                            vm.edit({ vm.login(target.name) }, expectedSession = session) {
+                                require(it.outletId == s.outletId && it.staff.any { staff -> staff == target && staff.enabled }) {
+                                    "Data pegawai berubah. Masuk ulang."
+                                }
                                 it.log(target.name, "Masuk aplikasi")
                             }
                         else {
@@ -111,6 +115,7 @@ fun Team(s: Store, vm: Register) {
                 val salt = uid()
                 val secret = pin
                 val input = current
+                val session = vm.session
                 vm.task {
                     val next =
                         withContext(Dispatchers.Default) {
@@ -120,7 +125,7 @@ fun Team(s: Store, vm: Register) {
                     vm.edit({
                         reset = null
                         vm.message = "PIN diperbarui"
-                    }) {
+                    }, expectedSession = session) {
                         require(vm.owner && it.staff == s.staff)
                         it.copy(staff = it.staff.map { v -> if (v == u) next else v })
                             .log(who, "Ganti PIN · ${u.name}")
@@ -144,6 +149,7 @@ fun Team(s: Store, vm: Register) {
                 val n = name.trim()
                 val secret = pin
                 val r = role
+                val session = vm.session
                 vm.task {
                     val user =
                         withContext(Dispatchers.Default) {
@@ -152,7 +158,8 @@ fun Team(s: Store, vm: Register) {
                     vm.edit({
                         dialog = false
                         if (r == "Owner") vm.logout()
-                    }) {
+                    }, expectedSession = session) {
+                        require(vm.owner) { "Hanya Owner dapat mengelola pegawai" }
                         require(
                             it.staff == s.staff && it.staff.none { u -> u.name.equals(n, true) }
                         ) {

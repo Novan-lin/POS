@@ -40,8 +40,11 @@ fun Reports(s: Store, vm: Register, showBills: () -> Unit) {
         }
     val reportName = s.outletDisplayName().replace(Regex("[^A-Za-z0-9_-]"), "-").take(70)
     val context = LocalContext.current
-    fun export(ext: String) =
+    var requestSession by remember { mutableLongStateOf(vm.session) }
+    fun export(ext: String) {
+        val expected = vm.session
         vm.task {
+            require(vm.manager && vm.session == expected) { "Sesi pegawai berubah" }
             val file =
                 withContext(Dispatchers.IO) {
                     val folder = File(context.cacheDir, "reports").apply { mkdirs() }
@@ -52,6 +55,7 @@ fun Reports(s: Store, vm: Register, showBills: () -> Unit) {
                         }
                     }
                 }
+            require(vm.manager && vm.session == expected) { "Sesi pegawai berubah" }
             val uri = FileProvider.getUriForFile(context, "${context.packageName}.files", file)
             val share =
                 Intent(Intent.ACTION_SEND).apply {
@@ -61,9 +65,11 @@ fun Reports(s: Store, vm: Register, showBills: () -> Unit) {
                 }
             context.startActivity(Intent.createChooser(share, "Bagikan laporan"))
         }
+    }
     fun saveReport(ext: String, uri: android.net.Uri?) {
         if (uri == null) return
         vm.task {
+            require(vm.manager && vm.session == requestSession) { "Sesi pegawai berubah" }
             withContext(Dispatchers.IO) {
                 checkNotNull(context.contentResolver.openOutputStream(uri)).use {
                     if (ext == "pdf") pdf(book, s.outletDisplayName(), it) else excel(book, it)
@@ -160,6 +166,7 @@ fun Reports(s: Store, vm: Register, showBills: () -> Unit) {
                         onClick = {
                             exporting = false
                             val name = "$reportName-$start-$end.$ext"
+                            requestSession = vm.session
                             if (ext == "pdf") pdfFile.launch(name) else excelFile.launch(name)
                         },
                     )

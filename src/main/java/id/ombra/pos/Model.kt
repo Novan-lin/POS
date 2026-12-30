@@ -137,8 +137,16 @@ data class Bill(
     val saldoUsed
         get() = collections.filter { it.method == "Saldo" }.sumOf { it.amount }
 
+    val cashPart
+        get() = if (method == "Cash" && collections.isEmpty()) total - saldoUsed
+            else collections.filter { it.method == "Cash" }.sumOf { it.amount }
+
+    val qrisPart
+        get() = if (method == "QRIS" && collections.isEmpty()) total - saldoUsed
+            else collections.filter { it.method == "QRIS" }.sumOf { it.amount }
+
     val cashChange
-        get() = if (method == "Cash") received - (total - saldoUsed) - changeSaved else 0L
+        get() = if (method in listOf("Cash", "Kombinasi")) received - cashPart - changeSaved else 0L
 
     val balance
         get() =
@@ -439,6 +447,7 @@ data class Store(
         saveChange: Long = 0,
         ownerPin: String = "",
         freeReason: String = "",
+        qris: Long = 0L,
     ): Store {
         require(draft.id == id && draft.lines.isNotEmpty() && history.none { it.id == id }) {
             "Periksa riwayat transaksi"
@@ -458,7 +467,10 @@ data class Store(
             require(saldo <= walletBalance(draft.client)) { "Saldo tidak cukup" }
         }
         val due = draft.total - saldo
-        require(saveChange == 0L || (method == "Cash" && saveChange <= cash - due)) {
+        val mixed = method == "Kombinasi"
+        require(if (mixed) qris in 1 until due else qris == 0L) { "Periksa nominal QRIS" }
+        val cashDue = due - qris
+        require(saveChange == 0L || (method in listOf("Cash", "Kombinasi") && saveChange <= cash - cashDue)) {
             "Titipan tidak boleh melebihi kembalian"
         }
         require(
@@ -471,15 +483,16 @@ data class Store(
             else when (method) {
                 "Cash" -> cash >= due && (saldo == 0L || due > 0L)
                 "QRIS" -> cash == due && (due > 0L || saldo == 0L)
+                "Kombinasi" -> cash >= cashDue
                 "Saldo" -> saldo > 0L && due == 0L && cash == 0L
                 else -> false
             }
         ) {
             "Periksa pembayaran dan pelanggan"
         }
-        require(method != "QRIS" || has("QRIS")) { "QRIS sedang nonaktif" }
+        require(method !in listOf("QRIS", "Kombinasi") || has("QRIS")) { "QRIS sedang nonaktif" }
         val paidAt = now()
-        val amount = if (debt) cash else due
+        val amount = if (debt) cash else cashDue
         val bill =
             numbered(draft)
                 .copy(
@@ -488,6 +501,7 @@ data class Store(
                         when (method) {
                             "Cash" -> rules.cashLabel
                             "QRIS" -> rules.qrLabel
+                            "Kombinasi" -> "${rules.cashLabel} + ${rules.qrLabel}"
                             "Saldo" -> "Saldo titipan"
                             else -> "Kasbon"
                         },
@@ -500,7 +514,8 @@ data class Store(
                         else 0,
                     collections = buildList {
                         if (saldo > 0) add(Settlement(saldo, "Saldo", paidAt, shift, who))
-                        if (amount > 0) add(Settlement(amount, if (debt) "Cash" else method, paidAt, shift, who))
+                        if (amount > 0) add(Settlement(amount, if (debt || mixed) "Cash" else method, paidAt, shift, who))
+                        if (mixed) add(Settlement(qris, "QRIS", paidAt, shift, who))
                     },
                     changeSaved = saveChange,
                     method = method,
@@ -597,6 +612,12 @@ data class Store(
             )
             require(bill.collections.all { it.amount > 0 && it.method in listOf("Cash", "QRIS", "Saldo") })
             require(bill.changeSaved >= 0 && bill.saldoUsed <= bill.total && ((bill.changeSaved == 0L && bill.saldoUsed == 0L) || bill.cashChange >= 0L))
+            if (bill.method == "Kombinasi") {
+                require(bill.paid.isNotBlank() && bill.cashPart > 0 && bill.qrisPart > 0 &&
+                    bill.cashPart + bill.qrisPart + bill.saldoUsed == bill.total && bill.cashChange >= 0L) {
+                    "Pembayaran kombinasi tidak seimbang"
+                }
+            }
             bill.lines.forEach { line ->
                 item(line.id)
                 require(line.qty in 1..999 && line.price in 1..999999999 && line.parts.isNotEmpty())

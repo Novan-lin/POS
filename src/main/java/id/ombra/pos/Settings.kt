@@ -69,9 +69,13 @@ fun receiptText(shop: Shop, b: Bill?, kitchen: Boolean = false): String = buildS
         }
         if (b.saldoUsed > 0L) {
             line("Saldo ${money(b.saldoUsed)}")
-            if (b.method != "Saldo") line("${b.method} ${money(b.total - b.saldoUsed)}")
+            if (b.method !in listOf("Saldo", "Kombinasi")) line("${b.method} ${money(b.total - b.saldoUsed)}")
         }
-        if (b.method == "Cash") {
+        if (b.method == "Kombinasi") {
+            line("Cash ${money(b.cashPart)}")
+            line("QRIS ${money(b.qrisPart)}")
+        }
+        if (b.method in listOf("Cash", "Kombinasi")) {
             line("Diterima ${money(b.received)}")
             line("Kembali tunai ${money(b.cashChange)}")
             if (b.changeSaved > 0L) line("Titipan ${money(b.changeSaved)}")
@@ -225,12 +229,14 @@ fun BackupControls(s: Store, vm: Register) {
     var snapshot by remember { mutableStateOf<Snapshot?>(null) }
     var status by remember { mutableStateOf(c.prefs().getString("last", "Belum ada")) }
     var daily by remember { mutableStateOf(c.prefs().contains("folder")) }
+    var requestSession by remember { mutableLongStateOf(vm.session) }
     val save =
         rememberLauncherForActivityResult(
             ActivityResultContracts.CreateDocument("application/octet-stream")
         ) { uri ->
             if (uri != null)
                 vm.task {
+                    require(vm.owner && vm.session == requestSession) { "Sesi pegawai berubah" }
                     withContext(Dispatchers.IO) {
                         val data = backup(s, password)
                         checkNotNull(c.contentResolver.openOutputStream(uri)).use { it.write(data) }
@@ -244,6 +250,7 @@ fun BackupControls(s: Store, vm: Register) {
         rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
             if (uri != null)
                 vm.task {
+                    require(vm.owner && vm.session == requestSession) { "Sesi pegawai berubah" }
                     withContext(Dispatchers.IO) { c.schedule(uri, password) }
                     daily = true
                 }
@@ -253,7 +260,8 @@ fun BackupControls(s: Store, vm: Register) {
             if (uri != null)
                 vm.task {
                     try {
-                        snapshot =
+                        require(vm.owner && vm.session == requestSession) { "Sesi pegawai berubah" }
+                        val loaded =
                             withContext(Dispatchers.IO) {
                                 val bytes =
                                     checkNotNull(c.contentResolver.openInputStream(uri)).use { input
@@ -270,6 +278,7 @@ fun BackupControls(s: Store, vm: Register) {
                                     }
                                 restore(bytes, password)
                             }
+                        if (vm.owner && vm.session == requestSession) snapshot = loaded
                     } catch (e: Exception) {
                         vm.message = "Periksa sandi dan file cadangan. Data aktif tetap tersimpan."
                     }
@@ -284,9 +293,10 @@ fun BackupControls(s: Store, vm: Register) {
         color = muted,
     )
     Action("Simpan cadangan", password.length >= 8) {
+        requestSession = vm.session
         save.launch("Ombra-${LocalDate.now()}.ombra")
     }
-    OutlinedButton({ folder.launch(null) }, enabled = password.length >= 8) {
+    OutlinedButton({ requestSession = vm.session; folder.launch(null) }, enabled = password.length >= 8) {
         Text("Pilih folder cadangan harian")
     }
     if (daily)
@@ -297,7 +307,7 @@ fun BackupControls(s: Store, vm: Register) {
         }) {
             Text("Matikan cadangan harian")
         }
-    TextButton({ open.launch(arrayOf("*/*")) }, enabled = password.length >= 8) {
+    TextButton({ requestSession = vm.session; open.launch(arrayOf("*/*")) }, enabled = password.length >= 8) {
         Text("Pulihkan dari file")
     }
     snapshot?.let { snap ->
@@ -306,7 +316,9 @@ fun BackupControls(s: Store, vm: Register) {
                 "Cadangan ${snap.time} · ${snap.store.shop.name} · ${snap.store.inactiveOutlets.size + 1} outlet. Seluruh data lokal saat ini akan diganti."
             )
             Action("Konfirmasi pemulihan") {
+                val expected = requestSession
                 vm.task {
+                    require(vm.owner && vm.session == expected) { "Sesi pegawai berubah" }
                     require(
                         s.inactiveOutlets.isEmpty() || snap.store.inactiveOutlets.isNotEmpty()
                     ) {
@@ -319,8 +331,8 @@ fun BackupControls(s: Store, vm: Register) {
                         snapshot = null
                         vm.logout()
                         vm.message = "Data dipulihkan"
-                    }) {
-                        check(it == s)
+                    }, expectedSession = expected) {
+                        require(vm.owner && it == s) { "Data atau sesi berubah. Ulangi pemulihan." }
                         snap.store
                     }
                 }
@@ -332,10 +344,13 @@ fun BackupControls(s: Store, vm: Register) {
 @Composable
 fun Logo(shop: Shop, vm: Register) {
     val resolver = LocalContext.current.contentResolver
+    var requestSession by remember { mutableLongStateOf(vm.session) }
     val pick =
         rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
             if (uri != null)
                 vm.task {
+                    val expected = requestSession
+                    require(vm.owner && vm.session == expected) { "Sesi pegawai berubah" }
                     val code =
                         withContext(Dispatchers.IO) {
                             val opts =
@@ -393,11 +408,14 @@ fun Logo(shop: Shop, vm: Register) {
                                 2,
                             )
                         }
-                    vm.edit { it.copy(shop = it.shop.copy(logo = code)) }
+                    vm.edit(expectedSession = expected) {
+                        require(vm.owner)
+                        it.copy(shop = it.shop.copy(logo = code))
+                    }
                 }
         }
     Row {
-        TextButton({ pick.launch("image/*") }) { Text("Pilih logo struk") }
+        TextButton({ requestSession = vm.session; pick.launch("image/*") }) { Text("Pilih logo struk") }
         if (shop.logo != "")
             TextButton({ vm.edit { it.copy(shop = it.shop.copy(logo = "")) } }) {
                 Text("Hapus logo")
