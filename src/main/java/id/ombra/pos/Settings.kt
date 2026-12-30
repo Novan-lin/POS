@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.*
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.*
@@ -39,7 +40,7 @@ fun receiptText(shop: Shop, b: Bill?, kitchen: Boolean = false): String = buildS
         line("#${b.number} ${b.paid.ifBlank{b.opened}}")
         if (b.queue > 0) line("Antrean ${b.ticket}")
         if (b.staff.isNotEmpty()) line("Kasir: ${b.staff}")
-        if(b.table.isNotBlank())line("Meja ${b.table}")
+        if (b.table.isNotBlank()) line("Meja ${b.table}")
         line(b.customer)
         line(if (b.takeaway) "Takeaway" else "Dine In")
         if (b.reversed.isNotBlank()) line("REFUND ${b.reversed}")
@@ -50,6 +51,7 @@ fun receiptText(shop: Shop, b: Bill?, kitchen: Boolean = false): String = buildS
                 line(it.name)
                 line("${it.qty} x ${money(it.unitPrice)} = ${money(it.amount)}")
             }
+            if (it.option.isNotBlank()) line("  * ${it.option}")
         }
         line(b.note)
         line("-".repeat(shop.width))
@@ -121,7 +123,7 @@ fun PrintButton(vm: Register, shop: Shop, b: Bill?, kitchen: Boolean = false) {
         Modifier.fillMaxWidth(),
         enabled = !busy,
     ) {
-        Text(if (b == null) "Cetak uji" else if (kitchen) "Cetak tiket dapur" else "Cetak struk")
+        Text(if (busy) "Mencetak…" else if (b == null) "Cetak uji" else if (kitchen) "Cetak tiket dapur" else "Cetak struk")
     }
 }
 
@@ -149,43 +151,70 @@ fun Settings(s: Store, vm: Register) {
         rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
             if (it) paired() else vm.message = "Izinkan akses Bluetooth untuk mencetak"
         }
-    Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = gap) {
-        OutletPanel(s, vm)
-        HorizontalDivider()
-        Modules(s, vm)
-        TableSettings(s,vm)
-        if (s.has("Diskon")) DiscountSettings(s, vm)
-        Title("Profil dan struk", 18)
-        Toggle("Ringkas struk", shop.compact) { v ->
-            vm.edit { it.copy(shop = it.shop.copy(compact = v)) }
-        }
-        Logo(shop, vm)
-        Field("Nama usaha", name) { name = it }
-        Field("Alamat", address) { address = it }
-        Field("Penutup struk", footer) { footer = it }
-        Action("Simpan profil", name.isNotBlank()) {
-            vm.edit({ vm.message = "Profil tersimpan" }) {
-                it.copy(shop = it.shop.copy(name = name, address = address, footer = footer))
+    val sections =
+        listOf(
+            "Profil dan struk",
+            "Outlet dan meja",
+            "Fitur dan diskon",
+            "Printer",
+            "Cadangan data",
+        )
+    var section by rememberSaveable { mutableStateOf(sections.first()) }
+    PickMenu(section, sections) { section = it }
+    key(section) {
+        Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = gap) {
+            when (section) {
+                "Outlet dan meja" -> {
+                    OutletPanel(s, vm)
+                    HorizontalDivider()
+                    TableSettings(s, vm)
+                }
+                "Fitur dan diskon" -> {
+                    Modules(s, vm)
+                    if (s.has("Diskon")) DiscountSettings(s, vm)
+                }
+                "Profil dan struk" -> {
+                    Title("Profil dan struk", 18)
+                    Toggle("Ringkas struk", shop.compact) { v ->
+                        vm.edit { it.copy(shop = it.shop.copy(compact = v)) }
+                    }
+                    Logo(shop, vm)
+                    Field("Nama usaha", name) { name = it }
+                    Field("Alamat", address) { address = it }
+                    Field("Penutup struk", footer) { footer = it }
+                    Action("Simpan profil", name.isNotBlank()) {
+                        vm.edit({ vm.message = "Profil tersimpan" }) {
+                            it.copy(
+                                shop = it.shop.copy(name = name, address = address, footer = footer)
+                            )
+                        }
+                    }
+                }
+                "Printer" -> {
+                    Title("Printer Bluetooth", 18)
+                    Text(shop.printer.ifEmpty { "Belum dipilih" })
+                    TextButton({ if (canPrint(c)) paired() else permission.launch(CONNECT) }) {
+                        Text("Pilih printer yang dipasangkan")
+                    }
+                    devices.forEach { (id, title) ->
+                        TextButton({
+                            vm.edit { it.copy(shop = it.shop.copy(printer = id)) }
+                            devices = emptyMap()
+                        }) {
+                            Text("$title · $id")
+                        }
+                    }
+                    Options(listOf("58 mm", "80 mm"), if (shop.width == 32) "58 mm" else "80 mm") {
+                        mode ->
+                        vm.edit {
+                            it.copy(shop = it.shop.copy(width = if (mode == "58 mm") 32 else 48))
+                        }
+                    }
+                    PrintButton(vm, s.receiptShop(), null)
+                }
+                "Cadangan data" -> BackupControls(s, vm)
             }
         }
-        Title("Printer Bluetooth", 18)
-        Text(shop.printer.ifEmpty { "Belum dipilih" })
-        TextButton({ if (canPrint(c)) paired() else permission.launch(CONNECT) }) {
-            Text("Pilih printer yang dipasangkan")
-        }
-        devices.forEach { (id, title) ->
-            TextButton({
-                vm.edit { it.copy(shop = it.shop.copy(printer = id)) }
-                devices = emptyMap()
-            }) {
-                Text("$title · $id")
-            }
-        }
-        Options(listOf("58 mm", "80 mm"), if (shop.width == 32) "58 mm" else "80 mm") { mode ->
-            vm.edit { it.copy(shop = it.shop.copy(width = if (mode == "58 mm") 32 else 48)) }
-        }
-        PrintButton(vm, s.receiptShop(), null)
-        BackupControls(s, vm)
     }
 }
 
@@ -278,7 +307,11 @@ fun BackupControls(s: Store, vm: Register) {
             )
             Action("Konfirmasi pemulihan") {
                 vm.task {
-                    require(s.inactiveOutlets.isEmpty() || snap.store.inactiveOutlets.isNotEmpty()) { "Cadangan satu outlet tidak dapat mengganti perangkat multi-outlet" }
+                    require(
+                        s.inactiveOutlets.isEmpty() || snap.store.inactiveOutlets.isNotEmpty()
+                    ) {
+                        "Cadangan satu outlet tidak dapat mengganti perangkat multi-outlet"
+                    }
                     withContext(Dispatchers.IO) {
                         File(c.filesDir, "recovery.ombra").writeBytes(backup(s, password))
                     }

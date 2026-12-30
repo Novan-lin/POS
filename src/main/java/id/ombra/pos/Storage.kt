@@ -21,7 +21,8 @@ interface Pages {
 
     @Query("SELECT * FROM Page ORDER BY section, position") fun all(): List<Page>
 
-    @Query("SELECT COUNT(*) FROM Page WHERE section = :section") fun sectionCount(section: String): Int
+    @Query("SELECT COUNT(*) FROM Page WHERE section = :section")
+    fun sectionCount(section: String): Int
 
     @Insert(onConflict = OnConflictStrategy.REPLACE) fun put(page: Page)
 
@@ -58,7 +59,11 @@ abstract class Ledger : RoomDatabase() {
                 write("changes", storeJson.encodeToString(store.changes))
             if (initial || previous.expenses !== store.expenses)
                 write("expenses", storeJson.encodeToString(store.expenses))
-            if (initial || previous.inactiveOutlets !== store.inactiveOutlets || pages().sectionCount("outlets") == 0)
+            if (
+                initial ||
+                    previous.inactiveOutlets !== store.inactiveOutlets ||
+                    pages().sectionCount("outlets") == 0
+            )
                 write("outlets", storeJson.encodeToString(store.inactiveOutlets))
             if (initial || previous.wallet !== store.wallet || pages().sectionCount("wallet") == 0)
                 write("wallet", storeJson.encodeToString(store.wallet))
@@ -141,21 +146,40 @@ class Register(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun edit(done: () -> Unit = {}, change: (Store) -> Store) {
+    var paying by mutableStateOf(false)
+        private set
+
+    fun submitPayment(done: () -> Unit, change: (Store) -> Store) {
+        if (paying) return
+        paying = true
+        persist(done, change, true)
+    }
+
+    fun edit(done: () -> Unit = {}, change: (Store) -> Store) = persist(done, change, false)
+
+    private fun persist(done: () -> Unit, change: (Store) -> Store, payment: Boolean) {
         val outlet = data?.outletId
         task {
-            mutex.withLock {
-                val previous = requireNotNull(data)
-                require(previous.outletId == outlet) { "Outlet berubah, buka ulang halaman" }
-                val next = change(previous)
-                withContext(Dispatchers.IO) { ledger.save(previous, next) }
-                data = next
-                if (previous.draft.id == next.draft.id && next.draft.lines.isNotEmpty() &&
-                    previous.draft.fixed > next.draft.fixedLimit && next.draft.fixed == 0L
-                ) {
-                    message = "Diskon nominal dihapus karena melebihi sisa belanja. Periksa kembali total."
+            try {
+                mutex.withLock {
+                    val previous = requireNotNull(data)
+                    require(previous.outletId == outlet) { "Outlet berubah, buka ulang halaman" }
+                    val next = change(previous)
+                    withContext(Dispatchers.IO) { ledger.save(previous, next) }
+                    data = next
+                    if (
+                        previous.draft.id == next.draft.id &&
+                            next.draft.lines.isNotEmpty() &&
+                            previous.draft.fixed > next.draft.fixedLimit &&
+                            next.draft.fixed == 0L
+                    ) {
+                        message =
+                            "Diskon nominal dihapus karena melebihi sisa belanja. Periksa kembali total."
+                    }
+                    done()
                 }
-                done()
+            } finally {
+                if (payment) paying = false
             }
         }
     }

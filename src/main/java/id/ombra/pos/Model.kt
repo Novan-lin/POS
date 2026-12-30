@@ -63,12 +63,14 @@ data class Line(
     val taxRate: Int = 0,
     val bulkQty: Int = 0,
     val bulkPrice: Long = 0,
+    val option: String = "",
+    val bulkAcrossOptions: Boolean = false,
 ) {
     val amount
         get() = unitPrice * qty
 
     val unitPrice
-        get() = if (bulkQty > 0 && qty >= bulkQty) bulkPrice else price
+        get() = if (bulkQty > 0 && (qty >= bulkQty || bulkAcrossOptions)) bulkPrice else price
 }
 
 @Serializable
@@ -336,7 +338,7 @@ data class Store(
                 bulkQty = if (has("Grosir")) p.bulkQty else 0,
                 bulkPrice = p.bulkPrice,
             )
-        val i = draft.lines.indexOfFirst { it.copy(qty = 1) == line }
+        val i = draft.lines.indexOfFirst { it.copy(qty = 1, bulkAcrossOptions = false) == line }
         return if (i < 0) update(draft.lines + line) else quantity(i, 1)
     }
 
@@ -349,9 +351,18 @@ data class Store(
     }
 
     private fun update(lines: List<Line>): Store {
+        // Different preparation notes on the same menu item still count toward one price tier.
+        fun Line.tier() = copy(qty = 1, option = "", bulkAcrossOptions = false)
+        val counts = lines.filter { it.bulkQty > 0 }.groupBy { it.tier() }
+            .mapValues { (_, group) -> group.sumOf { it.qty } }
+        val priced = lines.map { line ->
+            if (line.bulkQty == 0) line
+            else line.copy(bulkAcrossOptions = line.qty < line.bulkQty &&
+                counts.getValue(line.tier()) >= line.bulkQty)
+        }
         val bill =
             draft.copy(
-                lines = lines,
+                lines = priced,
                 used = 0,
                 service = service(draft.takeaway),
                 fixed = if (lines.isEmpty()) 0L else draft.fixed,
@@ -588,4 +599,12 @@ data class Store(
             require(it.amount > 0)
         }
     }
+}
+
+fun Store.updateOption(expected: Bill, index: Int, value: String): Store {
+    require(draft == expected && value.length <= 120) { "Pesanan berubah, buka ulang item" }
+    require(index in draft.lines.indices)
+    val lines = draft.lines.toMutableList()
+    lines[index] = lines[index].copy(option = value.trim())
+    return copy(draft = draft.copy(lines = lines))
 }

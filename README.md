@@ -89,3 +89,9 @@ APK uji tersedia pada branch `phase-7-8-continuation` di `releases/Ombra-POS-1.3
 - Pilih meja sebelum atau sesudah memilih produk. Meja bersifat opsional pada Dine In. Untuk Open Bill, isi nama atau pilih meja. Pilih meja yang memiliki Open Bill untuk melanjutkan tagihan. Setelah pembayaran, Tambah pesanan membuat transaksi baru. Gunakan Pindah meja untuk memindahkan kunjungan ke meja kosong.
 - Setelah tamu pergi, periksa semua tagihan, pilih **Selesai Meja** dan konfirmasi. Pembayaran, refund dan status dapur tidak menutup kunjungan. Pembatalan keranjang baru yang belum pernah disimpan atau dibayar membatalkan pilihan sementara.
 - Diskon member menerima persen bulat 0–100. Hapus isi kolom sebelum mengganti angka. Sebelum menyimpan pengaturan fitur, kosongkan keranjang dan selesaikan Open Bill. Potongan manual persen dan member menggunakan tarif tertinggi. Diskon nominal dapat ditambahkan.
+
+## Ombra POS QA 1.4.0 · Fase 9.5
+
+Gunakan [APK QA](releases/Ombra-POS-1.4.0-qa.apk) dan [panduan uji antarmuka tablet](UJI-FASE-9.5.md). Pengaturan kini dipisah menjadi Profil dan struk, Outlet dan meja, Fitur dan diskon, Printer, serta Cadangan data. Dari Laporan pilih Operasional untuk melihat Piutang dan Saldo titipan. Gunakan data uji pada aplikasi QA.
+
+[Lihat delapan hasil render untuk tablet](releases/Ombra-1.4.0-Pratinjau.pdf).

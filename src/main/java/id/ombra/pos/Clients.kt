@@ -62,7 +62,8 @@ fun Customers(s: Store, vm: Register, checkout: () -> Unit) {
                     money(results.sumOf { c -> records[c.id].orEmpty().sumOf { it.balance } }),
             )
         }
-        if (s.has("Saldo titipan")) PairRow("Total saldo titipan", money(results.sumOf { s.walletBalance(it.id) }))
+        if (s.has("Saldo titipan"))
+            PairRow("Total saldo titipan", money(results.sumOf { s.walletBalance(it.id) }))
         LazyColumn(state = scroll, verticalArrangement = gap) {
             if (results.isEmpty())
                 item {
@@ -171,8 +172,12 @@ fun Customers(s: Store, vm: Register, checkout: () -> Unit) {
             Field("Dibayar", n, true) { n = it }
             if (s.has("QRIS")) Options(listOf("Cash", "QRIS"), method) { method = it }
             var verified by remember(b.id, method, n) { mutableStateOf(false) }
-            if (method == "QRIS") Toggle("Dana sudah masuk di aplikasi merchant", verified) { verified = it }
-            Action("Catat pembayaran", (method!="QRIS" || verified) && (n.toLongOrNull() ?: 0) in 1..b.balance) {
+            if (method == "QRIS")
+                Toggle("Dana sudah masuk di aplikasi merchant", verified) { verified = it }
+            Action(
+                "Catat pembayaran",
+                (method != "QRIS" || verified) && (n.toLongOrNull() ?: 0) in 1..b.balance,
+            ) {
                 vm.edit({
                     bill = null
                     vm.message =
@@ -252,31 +257,53 @@ fun CustomerForm(
 }
 
 @Composable
-fun ClientButton(s: Store, vm: Register) {
-    var show by remember { mutableStateOf(false) }
+fun ClientButton(s: Store, vm: Register, initiallyOpen: Boolean = false, dismiss: () -> Unit = {}) {
+    var show by remember { mutableStateOf(initiallyOpen) }
     var create by remember { mutableStateOf<Customer?>(null) }
     val b = s.draft
-    TextButton({ show = true }) {
-        Text(if (b.client.isEmpty()) "Pilih pelanggan" else "${b.customer} · Ganti")
-    }
+    if (!initiallyOpen)
+        TextButton({ show = true }) {
+            Text(if (b.customer.isBlank()) "+ Pelanggan (opsional)" else "${b.customer} · Ganti")
+        }
     if (show)
-        Popup("Pelanggan", { show = false }) {
+        Popup(
+            "Pelanggan",
+            {
+                show = false
+                dismiss()
+            },
+        ) {
             var q by remember { mutableStateOf(b.customer) }
             var limit by remember(q) { mutableIntStateOf(15) }
             val matches = s.customers.filter { it.matchesQuery(q) }
             Field("Nama atau telepon", q) { q = it }
+            if (!initiallyOpen && q.isNotBlank() && b.client.isBlank())
+                TextButton({
+                    vm.edit({ show = false }) {
+                        it.copy(draft = it.draft.copy(customer = q.trim()))
+                    }
+                }) {
+                    Text("Gunakan nama tanpa mendaftar")
+                }
             TextButton({
                 create = customerSeed(q)
                 show = false
             }) {
                 Text("+ Daftar pelanggan")
             }
-            if (b.client != "")
+            if (!initiallyOpen && (b.client != "" || b.customer.isNotEmpty()))
                 TextButton({ vm.edit({ show = false }) { it.selectClient(null) } }) {
-                    Text("Lepas pelanggan")
+                    Text("Hapus dari pesanan")
                 }
             matches.take(limit).forEach { c ->
-                TextButton({ vm.edit({ show = false }) { it.selectClient(c) } }) {
+                TextButton({
+                    vm.edit({
+                        show = false
+                        dismiss()
+                    }) {
+                        it.selectClient(c)
+                    }
+                }) {
                     Text(
                         "${c.name} · ${c.phone}" +
                             if (c.member && s.has("Membership")) " · Member" else ""
@@ -287,7 +314,19 @@ fun ClientButton(s: Store, vm: Register) {
                 TextButton({ limit += 15 }) { Text("Lihat lainnya (${matches.size-limit})") }
             if (matches.isEmpty()) Text("Pelanggan belum ditemukan.", color = muted)
         }
-    create?.let { c -> CustomerForm(s, vm, c, { create = null }, true) }
+    create?.let { c ->
+        CustomerForm(
+            s,
+            vm,
+            c,
+            {
+                create = null
+                dismiss()
+            },
+            true,
+        )
+    }
+    if (initiallyOpen) return
     if (s.has("Membership"))
         s.customers.find { it.id == b.client && !it.member }?.let { Enroll(it, vm) {} }
     if (s.has("Membership") && s.customers.any { it.id == b.client && it.member }) {
@@ -312,10 +351,16 @@ fun Discount(s: Store, vm: Register) {
             if (s.rules.discounts.isNotEmpty()) {
                 Title("Diskon tersimpan", 17)
                 s.rules.discounts.forEach { preset ->
-                    OutlinedButton({
-                        type = if (preset.rate > 0) "%" else "Rp"
-                        value = if (preset.rate > 0) preset.rate.toString() else preset.fixed.toString()
-                    }, enabled = preset.fixed <= b.fixedLimit, shape = round) {
+                    OutlinedButton(
+                        {
+                            type = if (preset.rate > 0) "%" else "Rp"
+                            value =
+                                if (preset.rate > 0) preset.rate.toString()
+                                else preset.fixed.toString()
+                        },
+                        enabled = preset.fixed <= b.fixedLimit,
+                        shape = round,
+                    ) {
                         Text("${preset.name} · ${preset.display()}")
                     }
                 }
@@ -330,11 +375,15 @@ fun Discount(s: Store, vm: Register) {
                     "Member ${b.loyalty}%. Tarif terbesar berlaku. Nominal tetap ditambah diskon member."
                 )
             val n = value.toLongOrNull() ?: 0L
-            if (type == "Rp" && n > b.fixedLimit) Text("Batas diskon nominal ${money(b.fixedLimit)}")
+            if (type == "Rp" && n > b.fixedLimit)
+                Text("Batas diskon nominal ${money(b.fixedLimit)}")
             Action("Terapkan", n <= if (type == "%") 100L else b.fixedLimit) {
                 vm.edit({ show = false }) { current ->
                     require(current.draft == b) { "Pesanan berubah. Periksa diskon ulang." }
-                    current.applyDiscount(if (type == "%") n.toInt() else 0, if (type == "Rp") n else 0L)
+                    current.applyDiscount(
+                        if (type == "%") n.toInt() else 0,
+                        if (type == "Rp") n else 0L,
+                    )
                 }
             }
         }
@@ -362,7 +411,10 @@ fun Kitchen(s: Store, vm: Register) {
             val b = s.location(original)
             PairRow("${b.ticket} · ${b.atTable()}", b.stage)
             Text("${b.opened} · " + if (b.takeaway) "Takeaway" else "Dine In", color = muted)
-            b.lines.forEach { Text("${it.qty} × ${it.name}") }
+            b.lines.forEach {
+                Text("${it.qty} × ${it.name}")
+                if (it.option.isNotBlank()) Text(it.option, color = green)
+            }
             if (b.note != "") Text(b.note, color = green)
             if (!done) {
                 val next =
@@ -371,9 +423,7 @@ fun Kitchen(s: Store, vm: Register) {
                         "Diproses" -> "Siap"
                         else -> "Selesai"
                     }
-                Button({
-                    vm.edit { current -> current.advanceKitchen(original) }
-                }) {
+                Button({ vm.edit { current -> current.advanceKitchen(original) } }) {
                     Text("Tandai $next")
                 }
             }
@@ -389,7 +439,7 @@ fun Survey(b: Bill, vm: Register) {
     if (rating == 0) {
         Text("Bagaimana pelayanan kami? 1–5")
         Options((1..5).map { it.toString() }, "") { v ->
-            vm.edit { it.submitSurvey(b.id,v.toInt()) }
+            vm.edit { it.submitSurvey(b.id, v.toInt()) }
         }
     } else Text("Penilaian $rating/5 · Terima kasih")
 }
@@ -430,12 +480,16 @@ private fun WalletPanel(s: Store, vm: Register, c: Customer) {
     PairRow("Saldo titipan", money(balance))
     Row(horizontalArrangement = gap) {
         OutlinedButton({ operation = "Setor" }) { Text("Tambah saldo") }
-        if (vm.manager) OutlinedButton({ operation = "Tarik" }, enabled = balance > 0L) { Text("Tarik saldo") }
+        if (vm.manager)
+            OutlinedButton({ operation = "Tarik" }, enabled = balance > 0L) { Text("Tarik saldo") }
     }
     if (operation.isNotBlank()) {
         Field("Nominal $operation tunai", amount, true) { amount = it }
         val n = amount.toLongOrNull() ?: 0L
-        Action("Catat $operation", n in 1..999999999999L && (operation != "Tarik" || n <= balance)) {
+        Action(
+            "Catat $operation",
+            n in 1..999999999999L && (operation != "Tarik" || n <= balance),
+        ) {
             val withdrawal = operation == "Tarik"
             val key = request
             vm.edit({ operation = "" }) { current ->

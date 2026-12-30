@@ -34,10 +34,13 @@ fun Reports(s: Store, vm: Register, showBills: () -> Unit) {
     var end by rememberSaveable { mutableStateOf(today.toString()) }
     val valid =
         runCatching { !LocalDate.parse(start).isAfter(LocalDate.parse(end)) }.getOrDefault(false)
-    val book = remember(s, start, end, vm.owner) {
-        val active = report(s, start, end)
-        if (vm.owner && s.inactiveOutlets.isNotEmpty()) active + ("Semua Outlet" to s.outletSummary(start,end)) else active
-    }
+    val book =
+        remember(s, start, end, vm.owner) {
+            val active = report(s, start, end)
+            if (vm.owner && s.inactiveOutlets.isNotEmpty())
+                active + ("Semua Outlet" to s.outletSummary(start, end))
+            else active
+        }
     val reportName = s.outletDisplayName().replace(Regex("[^A-Za-z0-9_-]"), "-").take(70)
     val context = LocalContext.current
     fun export(ext: String) =
@@ -47,7 +50,8 @@ fun Reports(s: Store, vm: Register, showBills: () -> Unit) {
                     val folder = File(context.cacheDir, "reports").apply { mkdirs() }
                     File(folder, "$reportName-$start-$end.$ext").apply {
                         outputStream().use {
-                            if (ext == "pdf") pdf(book, s.outletDisplayName(), it) else excel(book, it)
+                            if (ext == "pdf") pdf(book, s.outletDisplayName(), it)
+                            else excel(book, it)
                         }
                     }
                 }
@@ -202,23 +206,31 @@ fun Reports(s: Store, vm: Register, showBills: () -> Unit) {
     val scroll = rememberLazyListState()
     LaunchedEffect(tab, start, end, trend, group) { scroll.scrollToItem(0) }
     Row(
-        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-        horizontalArrangement = Arrangement.spacedBy(18.dp),
+        Modifier.fillMaxWidth(),
+        horizontalArrangement = gap,
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        tabs.forEachIndexed { i, title ->
-            Column(Modifier.width(IntrinsicSize.Max).clickable { tab = i }) {
-                Text(
-                    title,
-                    Modifier.padding(vertical = 12.dp),
-                    color = if (tab == i) green else muted,
-                    fontWeight = if (tab == i) FontWeight.Bold else FontWeight.Medium,
-                )
-                HorizontalDivider(
-                    thickness = 2.dp,
-                    color = if (tab == i) green else Color.Transparent,
-                )
-            }
+        Box(Modifier.weight(1f)) {
+            PickMenu("Laporan · ${tabs[tab]}", tabs) { tab = tabs.indexOf(it) }
         }
+        if (tab == 6)
+            Box(Modifier.weight(1f)) {
+                PickMenu(
+                    group,
+                    listOf(
+                        "Kasir",
+                        "Arus pembayaran",
+                        "Piutang",
+                        "Saldo titipan",
+                        "Survei",
+                        "Bahan",
+                        "Shift",
+                    ),
+                ) {
+                    group = it
+                }
+            }
+        else if (tab != 0) TextButton({ tab = 0 }) { Text("Ringkasan") }
     }
     val summary = book.getValue("Ringkasan").associate { it[0] to it[1] }
     val payments = book.getValue("Pembayaran")
@@ -241,6 +253,12 @@ fun Reports(s: Store, vm: Register, showBills: () -> Unit) {
                 item {
                     Surface(shape = round, color = mint) {
                         val metrics = listOf("Penjualan bersih", "Transaksi lunas", "Rata-rata")
+                        fun metricName(key: String) =
+                            when (key) {
+                                "Rata-rata" -> "Rata-rata bruto"
+                                "Transaksi lunas" -> "Lunas termasuk refund"
+                                else -> key
+                            }
                         if (compact) {
                             Column(
                                 Modifier.fillMaxWidth().padding(16.dp),
@@ -249,7 +267,7 @@ fun Reports(s: Store, vm: Register, showBills: () -> Unit) {
                                 Text(metrics.first(), color = forest)
                                 Title(valueText(summary.getValue(metrics.first())), 26)
                                 metrics.drop(1).forEach {
-                                    PairRow(it, valueText(summary.getValue(it)))
+                                    PairRow(metricName(it), valueText(summary.getValue(it)))
                                 }
                             }
                         } else {
@@ -260,7 +278,7 @@ fun Reports(s: Store, vm: Register, showBills: () -> Unit) {
                             ) {
                                 metrics.forEachIndexed { index, label ->
                                     Column(Modifier.weight(if (index == 1) 1f else 1.7f)) {
-                                        Text(label, color = forest, fontSize = 15.sp)
+                                        Text(metricName(label), color = forest, fontSize = 15.sp)
                                         Spacer(Modifier.height(6.dp))
                                         Text(
                                             valueText(summary.getValue(label)),
@@ -375,17 +393,7 @@ fun Reports(s: Store, vm: Register, showBills: () -> Unit) {
                     }
                 }
             }
-            6 -> {
-                item {
-                    Options(
-                        listOf("Kasir", "Arus pembayaran", "Piutang", "Saldo titipan", "Survei", "Bahan", "Shift"),
-                        group,
-                    ) {
-                        group = it
-                    }
-                }
-                records(book.getValue(group), compact)
-            }
+            6 -> records(book.getValue(group), compact)
             7 -> records(book.getValue("Semua Outlet"), compact)
             4 ->
                 item {
