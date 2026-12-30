@@ -81,6 +81,7 @@ data class Rules(
             "Grosir",
             "Membership",
             "Kasbon",
+            "Saldo titipan",
             "Survei",
             "Pajak",
             "Layanan",
@@ -119,10 +120,11 @@ fun Store.closeShift(who: String, actual: Long): Store {
 fun Store.expected(s: Shift) =
     s.initial + s.moves.sumOf { it.amount } -
         expenses.filter { it.shift == s.id }.sumOf { it.amount } +
+        wallet.filter { it.shift == s.id }.sumOf { it.cashDelta } +
         history.sumOf { b ->
             b.collections.filter { it.shift == s.id && it.method == "Cash" }.sumOf { it.amount } -
                 (if (b.refundShift == s.id)
-                    if (b.method == "Cash") b.total
+                    if (b.method == "Cash" && b.collections.isEmpty()) b.total
                     else b.collections.filter { it.method == "Cash" }.sumOf { it.amount }
                 else 0L)
         }
@@ -191,10 +193,10 @@ fun Rules.toggleFeature(feature: String, on: Boolean): Rules {
     val next = features.toMutableSet()
     if (on) {
         next.add(feature)
-        if (feature == "Kasbon" || feature == "Membership") next.add("Pelanggan")
+        if (feature in setOf("Kasbon", "Membership", "Saldo titipan")) next.add("Pelanggan")
     } else {
         next.remove(feature)
-        if (feature == "Pelanggan") next.removeAll(setOf("Kasbon", "Membership"))
+        if (feature == "Pelanggan") next.removeAll(setOf("Kasbon", "Membership", "Saldo titipan"))
     }
     return copy(features = next)
 }

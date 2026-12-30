@@ -64,9 +64,14 @@ fun receiptText(shop: Shop, b: Bill?, kitchen: Boolean = false): String = buildS
             line("Dibayar ${money(b.collections.sumOf{it.amount})}")
             line("Sisa ${money(b.balance)}")
         }
+        if (b.saldoUsed > 0L) {
+            line("Saldo ${money(b.saldoUsed)}")
+            if (b.method != "Saldo") line("${b.method} ${money(b.total - b.saldoUsed)}")
+        }
         if (b.method == "Cash") {
             line("Diterima ${money(b.received)}")
-            line("Kembali ${money(b.received-b.total)}")
+            line("Kembali tunai ${money(b.cashChange)}")
+            if (b.changeSaved > 0L) line("Titipan ${money(b.changeSaved)}")
         }
     }
     line(shop.footer)

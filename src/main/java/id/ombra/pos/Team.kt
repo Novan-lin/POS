@@ -283,12 +283,15 @@ fun Modules(s: Store, vm: Register) {
                     }
                     require(
                         "Pelanggan" in r.features ||
-                            ("Kasbon" !in r.features && "Membership" !in r.features)
+                            (setOf("Kasbon", "Membership", "Saldo titipan").none { f -> f in r.features })
                     ) {
-                        "Kasbon dan membership membutuhkan Pelanggan"
+                        "Kasbon, saldo titipan dan membership membutuhkan Pelanggan"
                     }
                     require("Kasbon" in r.features || it.history.none { b -> b.balance > 0 }) {
                         "Masih ada piutang"
+                    }
+                    require("Saldo titipan" in r.features || it.customers.none { c -> it.walletBalance(c.id) > 0L } && it.history.none { b -> b.saldoUsed > 0L && b.reversed.isEmpty() }) {
+                        "Masih ada saldo atau transaksi yang bisa direfund ke saldo"
                     }
                     require("Resep" in r.features || it.items.none { p -> p.recipe.isNotEmpty() }) {
                         "Masih ada resep aktif"

@@ -35,6 +35,7 @@ fun report(s: Store, start: String, end: String): Map<String, Rows> {
             }
             .filter { within(it.second.time) }
             .sortedByDescending { it.second.time }
+    val walletEvents = s.wallet.filter { within(it.time) }
     val trend = (sales.map { it.paid to it.total } + refunds.map { it.reversed to -it.total })
     fun totals(title: String, key: (String) -> String): Rows =
         listOf(listOf(title, "Penjualan bersih")) +
@@ -100,7 +101,8 @@ fun report(s: Store, start: String, end: String): Map<String, Rows> {
             listOf("Cash", "QRIS").map { method ->
                 listOf(
                     method,
-                    cashEvents.filter { it.second.method == method }.sumOf { it.second.amount },
+                    cashEvents.filter { it.second.method == method }.sumOf { it.second.amount } +
+                        if (method == "Cash") walletEvents.sumOf { it.cashDelta } else 0L,
                 )
             },
         "Pengeluaran" to
@@ -146,7 +148,17 @@ fun report(s: Store, start: String, end: String): Map<String, Rows> {
                     .filter { it.last() != 0L }),
         "Arus pembayaran" to
             (listOf(listOf("Waktu", "Nomor", "Metode", "Diterima")) +
-                cashEvents.map { (b, c) -> listOf(c.time, b.number, c.method, c.amount) }),
+                (cashEvents.filter { it.second.method != "Saldo" }.map { (b, c) -> listOf(c.time, b.number, c.method, c.amount) } +
+                    walletEvents.filter { it.cashDelta != 0L }.map { listOf(it.time, it.bill.take(8), it.reason, it.cashDelta) })
+                    .sortedByDescending { it.first().toString() }),
+        "Saldo titipan" to
+            (listOf(listOf("Pelanggan", "Saldo awal", "Mutasi periode", "Saldo akhir")) +
+                s.customers.map { c ->
+                    val before = s.wallet.filter { it.client == c.id && it.time.take(10) < start }.sumOf { it.amount }
+                    val delta = walletEvents.filter { it.client == c.id }.sumOf { it.amount }
+                    listOf(c.name, before, delta, before + delta)
+                }.filter { it[1] != 0L || it[2] != 0L } +
+                listOf(listOf("Total kewajiban", s.wallet.filter { it.time.take(10) < start }.sumOf { it.amount }, walletEvents.sumOf { it.amount }, s.wallet.filter { it.time.take(10) <= end }.sumOf { it.amount }))),
         "Survei" to
             (listOf(listOf("Waktu", "Nomor", "Nilai dari 5")) +
                 sales.filter { it.rating > 0 }.map { listOf(it.paid, it.number, it.rating) }),

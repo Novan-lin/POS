@@ -374,7 +374,7 @@ fun Reports(s: Store, vm: Register, showBills: () -> Unit) {
             6 -> {
                 item {
                     Options(
-                        listOf("Kasir", "Arus pembayaran", "Piutang", "Survei", "Bahan", "Shift"),
+                        listOf("Kasir", "Arus pembayaran", "Piutang", "Saldo titipan", "Survei", "Bahan", "Shift"),
                         group,
                     ) {
                         group = it

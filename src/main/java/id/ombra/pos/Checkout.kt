@@ -128,9 +128,24 @@ fun Payment(s: Store, vm: Register, mode: String, select: (String) -> Unit) {
     val b = s.draft
     var amount by rememberSaveable { mutableStateOf("") }
     val cash = amount.toLongOrNull() ?: 0L
+    var saldoText by rememberSaveable(b.id) { mutableStateOf("") }
+    var saveText by rememberSaveable(b.id, mode) { mutableStateOf("") }
+    val balance = if (s.has("Saldo titipan") && s.has("Pelanggan") && b.client.isNotBlank()) s.walletBalance(b.client) else 0L
+    val saldo = saldoText.toLongOrNull() ?: 0L
+    val due = b.total - saldo
+    val saved = saveText.toLongOrNull() ?: 0L
+    val validSaldo = saldo in 0..minOf(balance, b.total)
     Popup(mode, { select("") }) {
         Title(money(b.total), 28)
         if (mode == "Pilih metode") {
+            if (balance > 0L) {
+                PairRow("Saldo tersedia", money(balance))
+                Field("Gunakan saldo (opsional)", saldoText, true) { saldoText = it }
+                TextButton({ saldoText = minOf(balance,b.total).toString() }) { Text("Gunakan saldo maksimal") }
+                if (!validSaldo) Text("Saldo melebihi tagihan atau saldo tersedia", color = MaterialTheme.colorScheme.error)
+                else if (saldo > 0L) PairRow("Sisa bayar", money(due))
+            }
+            if (validSaldo && saldo > 0L && due == 0L) Action("Bayar dengan saldo") { select("Saldo") }
             Row(horizontalArrangement = gap) {
                 listOf("Cash", "QRIS")
                     .filter { it == "Cash" || s.has("QRIS") }
@@ -138,6 +153,7 @@ fun Payment(s: Store, vm: Register, mode: String, select: (String) -> Unit) {
                         OutlinedButton(
                             { select(method) },
                             Modifier.weight(1f).heightIn(min = 76.dp),
+                            enabled = validSaldo && (saldo == 0L || due > 0L),
                             shape = round,
                         ) {
                             Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -153,7 +169,7 @@ fun Payment(s: Store, vm: Register, mode: String, select: (String) -> Unit) {
             if (s.has("Kasbon"))
                 TextButton(
                     { select("Kasbon") },
-                    enabled = b.client.isNotBlank() && b.used == 0L && b.total > 0,
+                    enabled = saldo == 0L && b.client.isNotBlank() && b.used == 0L && b.total > 0,
                 ) {
                     Text(
                         if (b.client.isBlank()) "Pilih pelanggan untuk kasbon"
@@ -161,6 +177,10 @@ fun Payment(s: Store, vm: Register, mode: String, select: (String) -> Unit) {
                     )
                 }
         } else {
+            if (saldo > 0L) {
+                PairRow("Dari saldo", money(saldo))
+                PairRow("Sisa bayar", money(due))
+            }
             if (mode == "Kasbon") {
                 Field("Uang muka tunai (opsional)", amount, true) { amount = it }
                 if (cash >= b.total)
@@ -172,8 +192,8 @@ fun Payment(s: Store, vm: Register, mode: String, select: (String) -> Unit) {
             } else if (mode == "Cash") {
                 PairRow("Uang diterima", money(cash))
                 Row(Modifier.horizontalScroll(rememberScrollState())) {
-                    TextButton({ amount = b.total.toString() }) { Text("Uang Pas") }
-                    suggestions(b.total).forEach { n ->
+                    TextButton({ amount = due.toString() }) { Text("Uang Pas") }
+                    suggestions(due).forEach { n ->
                         TextButton({ amount = n.toString() }) { Text(money(n)) }
                     }
                 }
@@ -198,20 +218,32 @@ fun Payment(s: Store, vm: Register, mode: String, select: (String) -> Unit) {
                         }
                     }
                 PairRow(
-                    if (cash >= b.total) "Kembalian" else "Kurang",
-                    money(kotlin.math.abs(cash - b.total)),
+                    if (cash >= due) "Kembalian" else "Kurang",
+                    money(kotlin.math.abs(cash - due)),
                 )
-            } else Text("Periksa pembayaran di aplikasi merchant.")
+                if (cash > due && b.client.isNotBlank() && s.has("Pelanggan") && s.has("Saldo titipan")) {
+                    Field("Titip kembalian (opsional)", saveText, true) { saveText = it }
+                    TextButton({ saveText = (cash - due).toString() }) { Text("Titip semua kembalian") }
+                    if (saved in 0..(cash-due)) PairRow("Kembali tunai", money(cash-due-saved))
+                    else Text("Titipan melebihi kembalian", color = MaterialTheme.colorScheme.error)
+                }
+            } else if (mode == "QRIS") Text("Periksa pembayaran ${money(due)} di aplikasi merchant.")
+            else Text("Tagihan dibayar dari saldo titipan pelanggan.")
             Action(
                 if (mode == "Cash") "Selesaikan Pembayaran" else "Transaksi Selesai",
-                mode == "QRIS" || (if (mode == "Kasbon") cash < b.total else cash >= b.total),
+                validSaldo && when (mode) {
+                    "Saldo" -> due == 0L && saldo > 0L
+                    "QRIS" -> due > 0L || saldo == 0L
+                    "Kasbon" -> saldo == 0L && cash < b.total
+                    else -> cash >= due && saved in 0..(cash-due)
+                },
             ) {
                 vm.edit({
                     vm.receipt = vm.data!!.history.first()
                     select("")
                 }) {
                     require(it.draft == b) { "Pesanan berubah, periksa ulang" }
-                    it.pay(b.id, mode, if (mode == "QRIS") b.total else cash, vm.actor)
+                    it.pay(b.id, mode, when(mode) { "QRIS" -> due; "Saldo" -> 0L; else -> cash }, vm.actor, saldo, if (mode == "Cash") saved else 0L)
                         .log(vm.actor, "$mode #${b.number}")
                 }
             }
@@ -244,9 +276,14 @@ fun Detail(b: Bill) {
         PairRow("Sisa tagihan", money(b.balance))
     }
     PairRow("Total ${b.method}", money(b.total))
+    if (b.saldoUsed > 0L) {
+        PairRow("Dari saldo titipan", money(b.saldoUsed))
+        if (b.method != "Saldo") PairRow("Dari ${b.method}", money(b.total - b.saldoUsed))
+    }
     if (b.method == "Cash") {
         PairRow("Uang diterima", money(b.received))
-        PairRow("Kembalian", money(b.received - b.total))
+        PairRow("Kembalian tunai", money(b.cashChange))
+        if (b.changeSaved > 0L) PairRow("Dititipkan", money(b.changeSaved))
     }
     if (b.reason.isNotEmpty()) Text("${b.reversed} · ${b.reason}")
 }
@@ -270,7 +307,7 @@ fun Orders(s: Store, vm: Register, open: Boolean, resume: () -> Unit) {
             Field("Cari nama atau nomor", query) { query = it }
             if (!open) {
                 Field("Tanggal YYYY-MM-DD", date) { date = it }
-                Options(listOf("Semua", "Cash", "QRIS", "Kasbon"), method) { method = it }
+                Options(listOf("Semua", "Cash", "QRIS", "Kasbon", "Saldo"), method) { method = it }
             }
         }
         if (orders.isEmpty()) item { Text("Belum ada transaksi yang cocok") }
@@ -321,7 +358,12 @@ fun Orders(s: Store, vm: Register, open: Boolean, resume: () -> Unit) {
                     var returned by remember { mutableStateOf(setOf<String>()) }
                     Field("Alasan", reason) { reason = it }
                     if (!open) {
-                        Text("Kembalikan dana secara terpisah. Pilih barang yang kembali ke stok.")
+                        Text("Kembalikan dana Cash/QRIS secara terpisah. Pilih barang yang kembali ke stok.")
+                        if (b.saldoUsed > 0) PairRow("Otomatis kembali ke saldo", money(b.saldoUsed))
+                        b.collections.filter { it.method != "Saldo" }.groupBy { it.method }.forEach { (method, payments) ->
+                            PairRow("Kembalikan $method", money(payments.sumOf { it.amount }))
+                        }
+                        if (b.changeSaved > 0) Text("Titipan kembalian tetap tersimpan sebagai saldo pelanggan.")
                         b.needs.forEach { (id, q) ->
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Checkbox(
@@ -338,7 +380,7 @@ fun Orders(s: Store, vm: Register, open: Boolean, resume: () -> Unit) {
                     ) {
                         vm.edit({ detail = null }) {
                             (if (open) it.cancel(b.id, reason)
-                                else it.refund(b.id, reason, returned))
+                                else it.refund(b.id, reason, returned, vm.actor))
                                 .log(vm.actor, "$label #${b.number} · $reason")
                         }
                     }

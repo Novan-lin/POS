@@ -101,6 +101,7 @@ data class Bill(
     val collections: List<Settlement> = emptyList(),
     val rating: Int = 0,
     val label: String = "",
+    val changeSaved: Long = 0,
 ) {
     val number
         get() = id.take(8).uppercase()
@@ -128,6 +129,12 @@ data class Bill(
 
     val total
         get() = base + tax + serviceFee
+
+    val saldoUsed
+        get() = collections.filter { it.method == "Saldo" }.sumOf { it.amount }
+
+    val cashChange
+        get() = if (method == "Cash") received - (total - saldoUsed) - changeSaved else 0L
 
     val balance
         get() =
@@ -200,6 +207,7 @@ data class Store(
     val shifts: List<Shift> = emptyList(),
     val logs: List<LogEntry> = emptyList(),
     val customers: List<Customer> = emptyList(),
+    val wallet: List<WalletEntry> = emptyList(),
 ) {
     val activeShift
         get() = shifts.firstOrNull()?.takeIf { it.close.isEmpty() }
@@ -364,7 +372,7 @@ data class Store(
         )
     }
 
-    fun pay(id: String, method: String, cash: Long, who: String = "Owner"): Store {
+    fun pay(id: String, method: String, cash: Long, who: String = "Owner", saldo: Long = 0, saveChange: Long = 0): Store {
         require(draft.id == id && draft.lines.isNotEmpty() && history.none { it.id == id }) {
             "Periksa riwayat transaksi"
         }
@@ -372,20 +380,34 @@ data class Store(
         checkStock(draft)
         val shift = shiftId()
         val debt = method == "Kasbon"
+        require(saldo in 0..draft.total && saveChange in 0..999999999999L && cash >= 0) { "Periksa nominal" }
+        if (saldo > 0 || saveChange > 0) {
+            checkWallet(draft.client)
+            require(saldo <= walletBalance(draft.client)) { "Saldo tidak cukup" }
+        }
+        val due = draft.total - saldo
+        require(saveChange == 0L || (method == "Cash" && saveChange <= cash - due)) {
+            "Titipan tidak boleh melebihi kembalian"
+        }
         require(
             if (debt)
                 has("Kasbon") &&
                     draft.client.isNotBlank() &&
-                    cash >= 0 &&
+                    saldo == 0L && saveChange == 0L &&
                     cash < draft.total &&
                     draft.used == 0L
-            else method in listOf("Cash", "QRIS") && cash >= draft.total
+            else when (method) {
+                "Cash" -> cash >= due && (saldo == 0L || due > 0L)
+                "QRIS" -> cash == due && (due > 0L || saldo == 0L)
+                "Saldo" -> saldo > 0L && due == 0L && cash == 0L
+                else -> false
+            }
         ) {
             "Periksa pembayaran dan pelanggan"
         }
         require(method != "QRIS" || has("QRIS")) { "QRIS sedang nonaktif" }
         val paidAt = now()
-        val amount = if (debt) cash else draft.total
+        val amount = if (debt) cash else due
         val bill =
             numbered(draft)
                 .copy(
@@ -394,6 +416,7 @@ data class Store(
                         when (method) {
                             "Cash" -> rules.cashLabel
                             "QRIS" -> rules.qrLabel
+                            "Saldo" -> "Saldo titipan"
                             else -> "Kasbon"
                         },
                     earned =
@@ -403,14 +426,13 @@ data class Store(
                         )
                             draft.base / 10000
                         else 0,
-                    collections =
-                        if (amount > 0)
-                            listOf(
-                                Settlement(amount, if (debt) "Cash" else method, paidAt, shift, who)
-                            )
-                        else emptyList(),
+                    collections = buildList {
+                        if (saldo > 0) add(Settlement(saldo, "Saldo", paidAt, shift, who))
+                        if (amount > 0) add(Settlement(amount, if (debt) "Cash" else method, paidAt, shift, who))
+                    },
+                    changeSaved = saveChange,
                     method = method,
-                    received = if (method == "QRIS") draft.total else cash,
+                    received = cash,
                     paid = paidAt,
                 )
         var result =
@@ -418,6 +440,10 @@ data class Store(
                 draft = Bill(),
                 open = open.filterNot { it.id == id },
                 history = listOf(bill) + history,
+                wallet = wallet + buildList {
+                    if (saldo > 0) add(WalletEntry(bill.client, -saldo, 0, "Bayar pesanan", paidAt, shift, who, bill.id))
+                    if (saveChange > 0) add(WalletEntry(bill.client, saveChange, saveChange, "Titip kembalian", paidAt, shift, who, bill.id))
+                },
             )
         bill.needs.forEach { (key, qty) ->
             val p = result.item(key)
@@ -427,7 +453,7 @@ data class Store(
         return result
     }
 
-    fun refund(id: String, reason: String, returns: Set<String>): Store {
+    fun refund(id: String, reason: String, returns: Set<String>, who: String = "Owner"): Store {
         val bill = history.first { it.id == id }
         require(bill.paid.isNotEmpty() && bill.reversed.isEmpty() && reason.isNotBlank())
         require(returns.all { it in bill.needs })
@@ -438,7 +464,13 @@ data class Store(
                 reversed = now(),
                 returned = returns,
             )
-        var result = copy(history = history.map { if (it.id == id) reversed else it })
+        var result = copy(
+            history = history.map { if (it.id == id) reversed else it },
+            wallet = if (bill.saldoUsed == 0L) wallet else wallet + WalletEntry(
+                bill.client, bill.saldoUsed, 0, "Refund saldo", reversed.reversed,
+                reversed.refundShift, who, bill.id
+            ),
+        )
         returns.forEach {
             val p = result.item(it)
             if (p.stock != null)
@@ -460,6 +492,7 @@ data class Store(
         )
         require(shifts.count { it.close.isEmpty() } <= 1)
         require(customers.map { it.id }.distinct().size == customers.size)
+        validateWallet()
         require(rules.dine in 0..100 && rules.take in 0..100 && rules.member in 0..100)
         require(version == 1 && shop.name.isNotBlank() && shop.width in listOf(32, 48))
         require(items.map { it.id }.distinct().size == items.size)
@@ -476,7 +509,8 @@ data class Store(
                     bill.used >= 0 &&
                     bill.loyalty in 0..100
             )
-            require(bill.collections.all { it.amount > 0 && it.method in listOf("Cash", "QRIS") })
+            require(bill.collections.all { it.amount > 0 && it.method in listOf("Cash", "QRIS", "Saldo") })
+            require(bill.changeSaved >= 0 && bill.saldoUsed <= bill.total && ((bill.changeSaved == 0L && bill.saldoUsed == 0L) || bill.cashChange >= 0L))
             bill.lines.forEach { line ->
                 item(line.id)
                 require(line.qty in 1..999 && line.price in 1..999999999 && line.parts.isNotEmpty())

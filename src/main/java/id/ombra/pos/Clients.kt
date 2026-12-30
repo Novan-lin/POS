@@ -18,6 +18,7 @@ fun Customers(s: Store, vm: Register, checkout: () -> Unit) {
         add("Semua")
         if (s.has("Membership")) add("Member")
         if (s.has("Kasbon")) add("Ada piutang")
+        if (s.has("Saldo titipan")) add("Ada saldo")
     }
     var bill by remember { mutableStateOf<Bill?>(null) }
     var details by remember { mutableStateOf<Customer?>(null) }
@@ -32,6 +33,7 @@ fun Customers(s: Store, vm: Register, checkout: () -> Unit) {
             c.matchesQuery(query) &&
                 when (filter) {
                     "Member" -> c.member
+                    "Ada saldo" -> s.walletBalance(c.id) > 0L
                     "Ada piutang" -> records[c.id].orEmpty().any { it.balance > 0 }
                     else -> true
                 }
@@ -85,6 +87,7 @@ fun Customers(s: Store, vm: Register, checkout: () -> Unit) {
                         color = muted,
                     )
                 }
+                if (s.has("Saldo titipan")) PairRow("Saldo titipan", money(s.walletBalance(c.id)))
                 due.forEach { b ->
                     OutlinedButton({ bill = b }) {
                         Text("Bayar #${b.number} · ${b.paid.take(10)} · ${money(b.balance)}")
@@ -99,6 +102,7 @@ fun Customers(s: Store, vm: Register, checkout: () -> Unit) {
         Popup(c.name, { details = null }) {
             Text(c.phone)
             PairRow("Total piutang", money(purchases.sumOf { it.balance }))
+            if (s.has("Saldo titipan")) WalletPanel(s, vm, c)
             if (c.member && s.has("Membership")) {
                 PairRow("Member aktif", "${s.availablePoints(c.id,"")} poin tersedia")
                 Text("Diskon member ${s.rules.member}% · 1 poin per Rp10.000", color = muted)
@@ -417,4 +421,39 @@ private fun Enroll(c: Customer, vm: Register, choose: Boolean = false, done: (Cu
                 }
             }
         }
+}
+
+@Composable
+private fun WalletPanel(s: Store, vm: Register, c: Customer) {
+    val balance = s.walletBalance(c.id)
+    val entries = s.wallet.filter { it.client == c.id }.asReversed()
+    var operation by remember(c.id) { mutableStateOf("") }
+    var amount by remember(c.id, operation) { mutableStateOf("") }
+    var request by remember(c.id, operation) { mutableStateOf(uid()) }
+    var shown by remember(c.id) { mutableIntStateOf(5) }
+    PairRow("Saldo titipan", money(balance))
+    Row(horizontalArrangement = gap) {
+        OutlinedButton({ operation = "Setor" }) { Text("Tambah saldo") }
+        if (vm.manager) OutlinedButton({ operation = "Tarik" }, enabled = balance > 0L) { Text("Tarik saldo") }
+    }
+    if (operation.isNotBlank()) {
+        Field("Nominal $operation tunai", amount, true) { amount = it }
+        val n = amount.toLongOrNull() ?: 0L
+        Action("Catat $operation", n in 1..999999999999L && (operation != "Tarik" || n <= balance)) {
+            val withdrawal = operation == "Tarik"
+            val key = request
+            vm.edit({ operation = "" }) { current ->
+                current.moveWallet(c.id, if (withdrawal) -n else n, vm.actor, vm.manager, key)
+            }
+        }
+        TextButton({ operation = "" }) { Text("Batal") }
+    }
+    if (entries.isNotEmpty()) {
+        Title("Riwayat saldo", 17)
+        entries.take(shown).forEach {
+            PairRow(it.reason, money(it.amount))
+            Text("${it.time} · ${it.staff}", color = muted)
+        }
+        if (entries.size > shown) TextButton({ shown += 10 }) { Text("Lihat mutasi lainnya") }
+    }
 }
