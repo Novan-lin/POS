@@ -1,7 +1,8 @@
 # Checkpoint
 
 - Fase terakhir: 10, subfase 10A audit awal dan 10C kapasitas/HPP.
-- Baseline terakhir terverifikasi dari GitHub: `448b4f327477189dc6790147a0af243201b7da2d` (1.4.3 QA, versionCode 10).
+- Baseline awal terverifikasi dari GitHub: `448b4f327477189dc6790147a0af243201b7da2d` (1.4.3 QA, versionCode 10).
+- Commit implementasi terakhir terverifikasi dari GitHub: `ec975dea417eb750e2274ffccd4dbfeef2f0c42b` (tree sama dengan commit lokal; 29 tes JVM model/regresi lulus). Main tetap 6ca4f19.
 - Pekerjaan: dokumentasi 7 file, matriks audit dan backlog; implementasi awal estimasi porsi berdasarkan stok, reservasi Open Bill dan keranjang, serta HPP berbasis komponen saat ini. Tidak mengubah histori atau schema.
 - File perubahan: `Model.kt`, `Manage.kt`, `ProductionCapacityTest.kt`, `docs/*.md`.
 - Bug/pekerjaan belum selesai: lihat BUG_TRACKER.md dan ROADMAP.md. Favorit, modifier terstruktur, split bill, Cash+QRIS, konversi bahan, laporan, keamanan, UI, QA dan seluruh 11A–G masih harus ditangani.
