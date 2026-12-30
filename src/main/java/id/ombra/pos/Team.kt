@@ -201,7 +201,7 @@ fun Shifts(s: Store, vm: Register) {
             Field(
                 if (move) "Nominal" else if (current == null) "Modal awal" else "Kas aktual",
                 input,
-                true,
+                rupiah = true,
             ) {
                 input = it
             }

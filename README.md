@@ -95,3 +95,15 @@ APK uji tersedia pada branch `phase-7-8-continuation` di `releases/Ombra-POS-1.3
 Gunakan [APK QA](releases/Ombra-POS-1.4.0-qa.apk) dan [panduan uji antarmuka tablet](UJI-FASE-9.5.md). Pengaturan kini dipisah menjadi Profil dan struk, Outlet dan meja, Fitur dan diskon, Printer, serta Cadangan data. Dari Laporan pilih Operasional untuk melihat Piutang dan Saldo titipan. Gunakan data uji pada aplikasi QA.
 
 [Lihat delapan hasil render untuk tablet](releases/Ombra-1.4.0-Pratinjau.pdf).
+
+## Ombra POS QA 1.4.1 · Katalog tablet
+
+[APK 1.4.1 QA](releases/Ombra-POS-1.4.1-qa.apk) memperbarui QA 1.4.0. Jalankan `releases\Install-QA.cmd` atau seret APK ke LDPlayer. Jika kategori melebihi lebar katalog, pilih **Lainnya** untuk membuka semua kategori. Kategori aktif tetap terlihat. Harga produk habis tetap sejajar dengan harga produk lain.
+
+Uji dengan kategori tambahan panjang, pilih kategori terakhir lalu kembali ke Semua. Putar tablet dan pastikan tidak ada label yang terpotong di samping menu. Hasil uji lebar katalog tersedia di `build/tablet-preview/category-widths.png` setelah menjalankan uji render.
+
+Ketuk ikon kalender atau area tanggal untuk memilih hari di Riwayat, Pengeluaran, Produk (kedaluwarsa), dan Laporan > Khusus. **Pilih** menerapkan tanggal. **Batal** mempertahankan nilai sebelumnya. Tekan **×** untuk menghapus filter tanggal di Riwayat atau mengosongkan kedaluwarsa produk.
+
+Kolom rupiah menampilkan titik ribuan saat diketik. Contohnya, ketik **100000** untuk melihat **100.000**. PIN, barcode, nomor telepon, jumlah barang, dan persentase tetap seperti yang diketik.
+
+**Barcode** cocok untuk barang kemasan. Di Produk, simpan kode unik yang tertera pada kemasan. Di Kasir, ketuk pencarian lalu gunakan pemindai mode keyboard atau ketik kode lengkap. Hasil yang cocok muncul meski kategori lain sedang aktif. Periksa nama dan harga lalu ketuk baris produk. Pencarian otomatis bersih setelah produk masuk. Ikon informasi di kolom pencarian kosong membuka petunjuk saat fitur Barcode aktif. Kamera belum didukung.

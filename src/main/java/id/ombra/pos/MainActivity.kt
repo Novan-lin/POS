@@ -138,14 +138,17 @@ fun Field(
     value: String,
     numeric: Boolean = false,
     secret: Boolean = false,
+    rupiah: Boolean = false,
+    help: (() -> Unit)? = null,
     update: (String) -> Unit,
 ) {
+    val digitsOnly = numeric || rupiah
     OutlinedTextField(
         value,
         {
             if (
-                it.length <= (if (numeric) 12 else 120) &&
-                    (!numeric || it.all { c -> c in '0'..'9' })
+                it.length <= (if (digitsOnly) 12 else 120) &&
+                    (!digitsOnly || it.all { c -> c in '0'..'9' })
             )
                 update(it)
         },
@@ -154,7 +157,7 @@ fun Field(
         label = { Text(label) },
         leadingIcon =
             when (label) {
-                "Cari produk" -> {
+                "Cari produk", "Cari atau pindai barcode" -> {
                     { Icon(Icons.Default.Search, null) }
                 }
                 "Nama pelanggan" -> {
@@ -165,6 +168,8 @@ fun Field(
         trailingIcon =
             if (label.startsWith("Cari") && value.isNotEmpty()) {
                 { IconButton({ update("") }) { Icon(Icons.Default.Close, "Hapus pencarian") } }
+            } else if (help != null) {
+                { IconButton(help) { Icon(Icons.Default.Info, "Cara pakai barcode") } }
             } else null,
         colors = OutlinedTextFieldDefaults.colors(unfocusedBorderColor = Color(0xffcbd6d0)),
         shape = round,
@@ -172,13 +177,17 @@ fun Field(
             KeyboardOptions(
                 keyboardType =
                     when {
-                        numeric -> KeyboardType.Number
+                        digitsOnly -> KeyboardType.Number
                         secret -> KeyboardType.Password
                         else -> KeyboardType.Text
                     }
             ),
         visualTransformation =
-            if (secret) PasswordVisualTransformation() else VisualTransformation.None,
+            when {
+                secret -> PasswordVisualTransformation()
+                rupiah -> Rupiah
+                else -> VisualTransformation.None
+            },
     )
 }
 
@@ -343,7 +352,7 @@ fun App(vm: Register) {
                 if (opening)
                     Popup("Buka shift", { opening = false }) {
                         var input by remember { mutableStateOf("") }
-                        Field("Modal awal", input, true) { input = it }
+                        Field("Modal awal", input, rupiah = true) { input = it }
                         Action("Buka shift", input.toLongOrNull() != null) {
                             vm.edit({ opening = false }) { it.startShift(vm.actor, input.toLong()) }
                         }
@@ -622,24 +631,31 @@ fun App(vm: Register) {
 fun ColumnScope.Catalog(s: Store, vm: Register, manage: () -> Unit) {
     var query by rememberSaveable { mutableStateOf("") }
     var group by rememberSaveable { mutableStateOf("Semua") }
-    Field("Cari produk", query) { query = it }
-    s.scanProduct(query)?.let { p ->
-        Button({ vm.edit({ query = "" }) { it.add(p) } }, enabled = s.available(p)) {
-            Text("Tambah ${p.name}")
-        }
+    val barcode = s.has("Barcode")
+    var showHelp by rememberSaveable { mutableStateOf(false) }
+    Field(
+        if (barcode) "Cari atau pindai barcode" else "Cari produk",
+        query,
+        help = if (barcode) ({ showHelp = true }) else null,
+    ) { query = it }
+    if (showHelp) Popup("Cara pakai barcode", { showHelp = false }) {
+        Text("Gunakan untuk barang kemasan seperti air mineral. Untuk kopi racikan, cukup ketuk nama menu.")
+        Text("1. Di Produk, masukkan kode unik dari kemasan ke kolom Barcode lalu simpan.")
+        Text("2. Di Kasir, ketuk kolom pencarian. Pindai dengan pemindai mode keyboard atau ketik kode lengkap, termasuk nol di depan.")
+        Text("3. Periksa nama dan harga, lalu ketuk produk untuk menambahkannya ke pesanan.")
+        Text("Pemindaian lewat kamera belum tersedia.", color = muted)
+        Action("Mengerti") { showHelp = false }
     }
-    val categories = listOf("Semua") + s.shop.groups
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.weight(1f)) { Options(categories, group) { group = it } }
-        Box(Modifier.widthIn(max = 130.dp)) { PickMenu("Kategori", categories) { group = it } }
-    }
-    val found =
+    val scanned = s.scanProduct(query)
+    val categories = (listOf("Semua") + s.shop.groups).distinct()
+    CategoryBar(categories, group) { group = it }
+    val found = if (scanned != null) listOf(scanned) else
         s.items.filter {
             it.active &&
                 it.unit.isEmpty() &&
                 (s.has("Paket") || it.parts.isEmpty()) &&
                 (group == "Semua" || it.group == group) &&
-                (it.name.contains(query, true) || s.has("Barcode") && it.barcode == query)
+                it.name.contains(query, true)
         }
     val scroll = rememberLazyListState()
     LaunchedEffect(query, group) { scroll.scrollToItem(0) }
@@ -650,7 +666,7 @@ fun ColumnScope.Catalog(s: Store, vm: Register, manage: () -> Unit) {
                     Action("Tambah produk", onClick = manage)
                 else
                     Column {
-                        Text("Produk tidak ditemukan", color = muted)
+                        Text(if (barcode && query.isNotBlank()) "Produk tidak ditemukan. Periksa nama atau kode lengkap." else "Produk tidak ditemukan", color = muted)
                         TextButton({
                             query = ""
                             group = "Semua"
@@ -662,42 +678,45 @@ fun ColumnScope.Catalog(s: Store, vm: Register, manage: () -> Unit) {
         items(found, key = { it.id }) { p ->
             val count = s.draft.lines.filter { it.id == p.id }.sumOf { it.qty }
             val enabled = s.available(p)
+            val status = if (enabled) null else when {
+                s.saleIssue(p)?.contains("kedaluwarsa") == true -> "Kedaluwarsa"
+                s.saleIssue(p) != null -> "Nonaktif"
+                else -> "Habis"
+            }
             Row(
                 Modifier.fillMaxWidth()
-                    .heightIn(min = 62.dp)
+                    .heightIn(min = 68.dp)
                     .background(if (count > 0) mint else Color.White, round)
-                    .clickable(enabled = enabled) { vm.edit { it.add(p) } }
-                    .padding(10.dp),
+                    .clickable(enabled = enabled) {
+                        vm.edit({ if (scanned != null) query = "" }) { it.add(p) }
+                    }
+                    .padding(horizontal = 12.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = gap,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                Column(Modifier.weight(1f)) {
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Text(
                         p.name,
                         fontWeight = FontWeight.SemiBold,
                         color = if (enabled) ink else muted,
                     )
-                    Text(p.group, color = muted, fontSize = 13.sp)
-                }
-                if (count > 0) Text("×$count", color = green)
-                Text(money(p.price), fontWeight = FontWeight.SemiBold)
-                if (enabled)
-                    Icon(
-                        Icons.Default.Add,
-                        "Tambah ${p.name}",
-                        Modifier.background(mint, round).padding(6.dp),
-                        tint = green,
-                    )
-                else
                     Text(
-                        when {
-                            s.saleIssue(p)?.contains("kedaluwarsa") == true -> "Kedaluwarsa"
-                            s.saleIssue(p) != null -> "Nonaktif"
-                            else -> "Habis"
-                        },
-                        color = MaterialTheme.colorScheme.error,
+                        listOfNotNull(p.group, status).joinToString(" · "),
+                        color = if (enabled) muted else MaterialTheme.colorScheme.error,
                         fontSize = 13.sp,
                     )
+                }
+                if (count > 0) Text("×$count", color = green)
+                Text(money(p.price), fontWeight = FontWeight.SemiBold,
+                    color = if (enabled) ink else muted)
+                Box(Modifier.size(36.dp), contentAlignment = Alignment.Center) {
+                    if (enabled) Icon(
+                        Icons.Default.Add,
+                        "Tambah ${p.name}",
+                        Modifier.fillMaxSize().background(if (count > 0) green else mint, round).padding(6.dp),
+                        tint = if (count > 0) Color.White else green,
+                    )
+                }
             }
             HorizontalDivider()
         }

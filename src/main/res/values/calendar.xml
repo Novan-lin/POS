@@ -1,0 +1,9 @@
+<resources>
+    <style name="OmbraCalendar" parent="@android:style/Theme.Material.Light.Dialog.Alert">
+        <item name="android:colorAccent">#066C50</item>
+        <item name="android:datePickerStyle">@style/OmbraDatePicker</item>
+    </style>
+    <style name="OmbraDatePicker" parent="@android:style/Widget.Material.Light.DatePicker">
+        <item name="android:datePickerMode">calendar</item>
+    </style>
+</resources>

@@ -314,7 +314,7 @@ fun Payment(s: Store, vm: Register, mode: String, select: (String) -> Unit) {
             if (mode == "Pilih metode") {
                 if (balance > 0L) {
                     PairRow("Saldo tersedia", money(balance))
-                    Field("Gunakan saldo (opsional)", saldoText, true) { saldoText = it }
+                    Field("Gunakan saldo (opsional)", saldoText, rupiah = true) { saldoText = it }
                     TextButton({ saldoText = minOf(balance, b.total).toString() }) {
                         Text("Gunakan saldo maksimal")
                     }
@@ -363,7 +363,7 @@ fun Payment(s: Store, vm: Register, mode: String, select: (String) -> Unit) {
                     PairRow("Sisa bayar", money(due))
                 }
                 if (mode == "Kasbon") {
-                    Field("Uang muka tunai (opsional)", amount, true) { amount = it }
+                    Field("Uang muka tunai (opsional)", amount, rupiah = true) { amount = it }
                     if (cash >= b.total)
                         Text(
                             "DP harus kurang dari total. Untuk pelunasan, pilih Tunai.",
@@ -418,7 +418,7 @@ fun Payment(s: Store, vm: Register, mode: String, select: (String) -> Unit) {
                             s.has("Pelanggan") &&
                             s.has("Saldo titipan")
                     ) {
-                        Field("Titip kembalian (opsional)", saveText, true) { saveText = it }
+                        Field("Titip kembalian (opsional)", saveText, rupiah = true) { saveText = it }
                         TextButton({ saveText = (cash - due).toString() }) {
                             Text("Titip semua kembalian")
                         }
@@ -545,7 +545,7 @@ fun Orders(s: Store, vm: Register, open: Boolean, resume: (Boolean) -> Unit) {
         item {
             Field("Cari nama, nomor atau meja", query) { query = it }
             if (!open) {
-                Field("Tanggal YYYY-MM-DD", date) { date = it }
+                CalendarField("Tanggal transaksi", date, emptyLabel = "Semua tanggal") { date = it }
                 Options(listOf("Semua", "Cash", "QRIS", "Kasbon", "Saldo"), method) { method = it }
             }
         }

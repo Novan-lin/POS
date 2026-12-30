@@ -49,4 +49,23 @@ class TabletLayoutTest {
         assertEquals(2, pair.add(coffee).draft.lines.size)
         assertEquals(45000L, pair.add(coffee).draft.total)
     }
+
+    @Test fun categoryMenuNeverCutsTheLastButton() {
+        val sizes = listOf(72, 84, 106, 94, 78, 95)
+        assertEquals(sizes.indices.toList(), visibleCategories(sizes, 0, 72, 569, 8, 0))
+        for (width in 200..568) for (active in sizes.indices) {
+            val shown = visibleCategories(sizes, active, sizes[active], width, 8, 112)
+            assertTrue(shown.isEmpty() || active in shown)
+            assertTrue(shown.sumOf { sizes[it] + 8 } + 112 <= width)
+            assertEquals(shown.distinct(), shown)
+        }
+        assertEquals(listOf(0, 1, 9), visibleCategories(sizes.take(4), 9, 94, 390, 8, 112))
+        assertTrue(visibleCategories(sizes, 12, 900, 500, 8, 112).isEmpty())
+    }
+
+    @Test fun calendarShowsIndonesianDates() {
+        assertEquals("29 Feb 2028", dateLabel("2028-02-29"))
+        assertEquals("1 Mei 2026", dateLabel("2026-05-01"))
+        assertEquals("31 Des 2026", dateLabel("2026-12-31"))
+    }
 }

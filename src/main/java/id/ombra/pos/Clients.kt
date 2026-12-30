@@ -169,7 +169,7 @@ fun Customers(s: Store, vm: Register, checkout: () -> Unit) {
             Detail(b)
             var n by remember { mutableStateOf(b.balance.toString()) }
             var method by remember { mutableStateOf("Cash") }
-            Field("Dibayar", n, true) { n = it }
+            Field("Dibayar", n, rupiah = true) { n = it }
             if (s.has("QRIS")) Options(listOf("Cash", "QRIS"), method) { method = it }
             var verified by remember(b.id, method, n) { mutableStateOf(false) }
             if (method == "QRIS")
@@ -369,7 +369,7 @@ fun Discount(s: Store, vm: Register) {
                 type = it
                 value = ""
             }
-            Field("Diskon ($type)", value, true) { value = it }
+            Field("Diskon ($type)", value, numeric = true, rupiah = type == "Rp") { value = it }
             if (b.loyalty > 0)
                 Text(
                     "Member ${b.loyalty}%. Tarif terbesar berlaku. Nominal tetap ditambah diskon member."
@@ -484,7 +484,7 @@ private fun WalletPanel(s: Store, vm: Register, c: Customer) {
             OutlinedButton({ operation = "Tarik" }, enabled = balance > 0L) { Text("Tarik saldo") }
     }
     if (operation.isNotBlank()) {
-        Field("Nominal $operation tunai", amount, true) { amount = it }
+        Field("Nominal $operation tunai", amount, rupiah = true) { amount = it }
         val n = amount.toLongOrNull() ?: 0L
         Action(
             "Catat $operation",

@@ -33,7 +33,7 @@ fun DiscountSettings(s: Store, vm: Register) {
             var amount by remember(p.id) { mutableStateOf(if (p.fixed > 0) p.fixed.toString() else p.rate.takeIf { it > 0 }?.toString().orEmpty()) }
             Field("Nama diskon", name) { name = it }
             Options(listOf("%", "Rp"), type) { type = it; amount = "" }
-            Field("Nilai diskon ($type)", amount, true) { amount = it }
+            Field("Nilai diskon ($type)", amount, numeric = true, rupiah = type == "Rp") { amount = it }
             val n = amount.toLongOrNull() ?: 0L
             Action("Simpan diskon", name.isNotBlank() && n in 1L..(if (type == "%") 100L else 999999999L)) {
                 val preset = p.copy(name=name, rate=if (type=="%") n.toInt() else 0, fixed=if (type=="Rp") n else 0L)

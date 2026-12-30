@@ -200,7 +200,7 @@ fun Products(s: Store, vm: Register) {
                     money(parts.entries.sumOf { s.item(it.key).price * it.value }),
                 )
             } else {
-                Field("Modal per unit (opsional)", cost, true) { cost = it }
+                Field("Modal per unit (opsional)", cost, rupiah = true) { cost = it }
                 if (raw) {
                     if (s.items.any { it.id == p.id }) Text("Satuan · $unit")
                     else Options(listOf("g", "ml", "pcs"), unit) { unit = it }
@@ -229,15 +229,18 @@ fun Products(s: Store, vm: Register) {
                     Field("Batas minimum", min, true) { min = it }
                 }
             }
-            if (s.has("Kedaluwarsa") || p.expiry.isNotBlank()) Field("Kedaluwarsa YYYY-MM-DD", expiry) { expiry = it }
-            if (!raw && s.has("Barcode")) Field("Barcode", code) { code = it }
+            if (s.has("Kedaluwarsa") || p.expiry.isNotBlank()) CalendarField("Tanggal kedaluwarsa", expiry, emptyLabel = "Tidak ditentukan") { expiry = it }
+            if (!raw && s.has("Barcode")) {
+                Field("Barcode (opsional)", code) { code = it }
+                Text("Pindai atau ketik kode unik pada kemasan agar produk mudah dicari di Kasir. Kosongkan untuk menu tanpa barcode.", color = muted)
+            }
             if (!raw && s.has("Pajak")) Field("Pajak (%)", tax, true) { tax = it }
             if (!raw && s.has("Grosir")) {
                 Field("Minimal grosir (0 untuk nonaktif)", bulk, true) { bulk = it }
                 if ((bulk.toIntOrNull() ?: 0) > 0)
-                    Field("Harga grosir per unit", offer, true) { offer = it }
+                    Field("Harga grosir per unit", offer, rupiah = true) { offer = it }
             }
-            if (!raw) Field("Harga jual (Rp)", price, true) { price = it }
+            if (!raw) Field("Harga jual (Rp)", price, rupiah = true) { price = it }
             Toggle("Aktif", active) { active = it }
             Action("Simpan", !bundle || parts.isNotEmpty()) {
                 vm.edit({ edit = null }) {
@@ -287,7 +290,7 @@ fun Inventory(s: Store, vm: Register) {
                     Title("Peringatan kedaluwarsa", 18)
                     alerts.forEach {
                         val expired = it.expiry < LocalDate.now().toString()
-                        PairRow(it.name, if (expired) "Lewat ${it.expiry}" else "Segera ${it.expiry}")
+                        PairRow(it.name, if (expired) "Lewat ${dateLabel(it.expiry)}" else "Segera ${dateLabel(it.expiry)}")
                     }
                 }
             }
@@ -351,7 +354,7 @@ fun Expenses(s: Store, vm: Register) {
         items(s.expenses) {
             PairRow(it.name, money(it.amount))
             Text(
-                "${it.date} · ${it.category} · ${it.source} · " +
+                "${dateLabel(it.date)} · ${it.category} · ${it.source} · " +
                     if (it.purchase) "Persediaan" else "Operasional",
                 color = muted,
             )
@@ -371,8 +374,8 @@ fun Expenses(s: Store, vm: Register) {
             Field("Nama", name) { name = it }
             Options(s.shop.categories, category) { category = it }
             Field("Kategori atau nama baru", category) { category = it }
-            Field("Tanggal YYYY-MM-DD", date) { date = it }
-            Field("Nominal (Rp)", amount, true) { amount = it }
+            CalendarField("Tanggal pengeluaran", date) { date = it }
+            Field("Nominal (Rp)", amount, rupiah = true) { amount = it }
             Options(listOf("Kas tunai", "Bank", "Pribadi"), source) { source = it }
             Toggle("Pembelian persediaan", purchase) { purchase = it }
             Field("Catatan", note) { note = it }

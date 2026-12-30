@@ -1,6 +1,5 @@
 package id.ombra.pos
 
-import android.app.DatePickerDialog
 import android.content.Intent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -22,8 +21,6 @@ import androidx.compose.ui.unit.*
 import androidx.core.content.FileProvider
 import java.io.File
 import java.time.LocalDate
-import java.time.format.DateTimeFormatter
-import java.util.Locale
 import kotlinx.coroutines.*
 
 @Composable
@@ -104,19 +101,6 @@ fun Reports(s: Store, vm: Register, showBills: () -> Unit) {
             "Tren",
             "Operasional",
         ) + if (vm.owner && s.inactiveOutlets.isNotEmpty()) listOf("Semua Outlet") else emptyList()
-    val day = DateTimeFormatter.ofPattern("d MMM yyyy", Locale.forLanguageTag("id-ID"))
-    fun dateLabel(date: String) = LocalDate.parse(date).format(day)
-    fun pickDate(value: String, set: (String) -> Unit) {
-        val d = LocalDate.parse(value)
-        DatePickerDialog(
-                context,
-                { _, year, month, date -> set(LocalDate.of(year, month + 1, date).toString()) },
-                d.year,
-                d.monthValue - 1,
-                d.dayOfMonth,
-            )
-            .show()
-    }
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Box {
             OutlinedButton({ choosing = true }, shape = round) {
@@ -191,9 +175,9 @@ fun Reports(s: Store, vm: Register, showBills: () -> Unit) {
         }
     }
     if (period == "Khusus") {
-        Row(Modifier.horizontalScroll(rememberScrollState())) {
-            TextButton({ pickDate(start) { start = it } }) { Text("Dari " + dateLabel(start)) }
-            TextButton({ pickDate(end) { end = it } }) { Text("Sampai " + dateLabel(end)) }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = gap) {
+            CalendarField("Dari", start, Modifier.weight(1f)) { start = it }
+            CalendarField("Sampai", end, Modifier.weight(1f)) { end = it }
         }
     }
     if (!valid) {

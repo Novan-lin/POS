@@ -1,5 +1,6 @@
 package id.ombra.pos
 
+import android.content.DialogInterface
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.os.Looper
@@ -61,7 +62,8 @@ abstract class TabletRender {
                 Item("Croissant", "Makanan", 22000),
                 Item("Roti bakar", "Makanan", 16000),
             )
-        val store = Store(items = menu).chooseTable("03").add(menu[0]).add(menu[0]).add(menu[1])
+        val shop = Shop(groups = Shop().groups + listOf("Bahan baku", "Minuman spesial musiman"))
+        val store = Store(items = menu, shop = shop).chooseTable("03").add(menu[0]).add(menu[0]).add(menu[1])
         for (step in 1..150) {
             settle()
             if (vm.data != null) break
@@ -77,6 +79,24 @@ abstract class TabletRender {
         activity.setContent { OmbraTheme { App(vm) } }
         settle()
         capture(activity.window.decorView, name)
+        if (name == "compact") {
+            activity.setContent {
+                OmbraTheme {
+                    Surface(Modifier.fillMaxSize()) {
+                        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            val groups = listOf("Semua") + shop.groups
+                            for (width in listOf(360, 480, 610, 850)) {
+                                Title("Katalog $width dp", 16)
+                                Box(Modifier.width(width.dp)) { CategoryBar(groups, "Semua") {} }
+                                Box(Modifier.width(width.dp)) { CategoryBar(groups, groups.last()) {} }
+                            }
+                        }
+                    }
+                }
+            }
+            settle()
+            capture(activity.window.decorView, "category-widths")
+        }
         if (name != "portrait") {
             activity.setContent { OmbraTheme { Payment(store, vm, "Cash") {} } }
             settle()
@@ -103,6 +123,21 @@ abstract class TabletRender {
             settle()
             capture(activity.window.decorView, "report")
         }
+        var picked = "2028-01-20"
+        val calendar = calendarDialog(activity, picked) { picked = it }
+        calendar.show()
+        assertEquals(0, calendar.datePicker.month)
+        calendar.updateDate(2028, 1, 29)
+        capture(calendar.window!!.decorView, "$name-calendar")
+        calendar.getButton(DialogInterface.BUTTON_POSITIVE).performClick()
+        settle()
+        assertEquals("2028-02-29", picked)
+        val cancel = calendarDialog(activity, picked) { picked = it }
+        cancel.show()
+        cancel.updateDate(2028, 2, 12)
+        cancel.getButton(DialogInterface.BUTTON_NEGATIVE).performClick()
+        settle()
+        assertEquals("2028-02-29", picked)
         controller.pause().stop().destroy()
     }
 
