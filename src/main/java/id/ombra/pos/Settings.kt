@@ -149,6 +149,8 @@ fun Settings(s: Store, vm: Register) {
             if (it) paired() else vm.message = "Izinkan akses Bluetooth untuk mencetak"
         }
     Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = gap) {
+        OutletPanel(s, vm)
+        HorizontalDivider()
         Modules(s, vm)
         Title("Profil dan struk", 18)
         Toggle("Ringkas struk", shop.compact) { v ->
@@ -246,7 +248,7 @@ fun BackupControls(s: Store, vm: Register) {
     if (c.prefs().getBoolean("failure", false)) Text("Cadangan harian gagal. Periksa akses folder.")
     Field("Frasa sandi (minimal 8 karakter)", password, secret = true) { password = it }
     Text(
-        "Simpan sandi terpisah dan pilih lokasi di luar tablet. Sandi diperlukan untuk memulihkan data.",
+        "Cadangan mencakup semua outlet lokal. Simpan sandi terpisah dan pilih lokasi di luar tablet.",
         color = muted,
     )
     Action("Simpan cadangan", password.length >= 8) {
@@ -269,10 +271,11 @@ fun BackupControls(s: Store, vm: Register) {
     snapshot?.let { snap ->
         Popup("Ganti seluruh data?", { snapshot = null }) {
             Text(
-                "Cadangan ${snap.time} · ${snap.store.shop.name} · ${snap.store.open.size} Open Bill. Data saat ini akan diganti."
+                "Cadangan ${snap.time} · ${snap.store.shop.name} · ${snap.store.inactiveOutlets.size + 1} outlet. Seluruh data lokal saat ini akan diganti."
             )
             Action("Konfirmasi pemulihan") {
                 vm.task {
+                    require(s.inactiveOutlets.isEmpty() || snap.store.inactiveOutlets.isNotEmpty()) { "Cadangan satu outlet tidak dapat mengganti perangkat multi-outlet" }
                     withContext(Dispatchers.IO) {
                         File(c.filesDir, "recovery.ombra").writeBytes(backup(s, password))
                     }

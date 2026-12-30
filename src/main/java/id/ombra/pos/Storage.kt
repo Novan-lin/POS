@@ -48,6 +48,7 @@ abstract class Ledger : RoomDatabase() {
                 history = storeJson.decodeFromString(readSection("history")),
                 changes = storeJson.decodeFromString(readSection("changes")),
                 expenses = storeJson.decodeFromString(readSection("expenses")),
+                inactiveOutlets = if ("outlets" in sections) storeJson.decodeFromString(readSection("outlets")) else emptyList(),
             )
     }
 
@@ -58,7 +59,7 @@ abstract class Ledger : RoomDatabase() {
             write(
                 "current",
                 storeJson.encodeToString(
-                    store.copy(history = emptyList(), changes = emptyList(), expenses = emptyList())
+                    store.copy(history = emptyList(), changes = emptyList(), expenses = emptyList(), inactiveOutlets = emptyList())
                 ),
             )
             if (initial || previous.history !== store.history)
@@ -67,6 +68,8 @@ abstract class Ledger : RoomDatabase() {
                 write("changes", storeJson.encodeToString(store.changes))
             if (initial || previous.expenses !== store.expenses)
                 write("expenses", storeJson.encodeToString(store.expenses))
+            if (initial || previous.inactiveOutlets !== store.inactiveOutlets)
+                write("outlets", storeJson.encodeToString(store.inactiveOutlets))
         }
     }
 
@@ -146,13 +149,17 @@ class Register(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun edit(done: () -> Unit = {}, change: (Store) -> Store) = task {
-        mutex.withLock {
-            val previous = requireNotNull(data)
-            val next = change(previous)
-            withContext(Dispatchers.IO) { ledger.save(previous, next) }
-            data = next
-            done()
+    fun edit(done: () -> Unit = {}, change: (Store) -> Store) {
+        val outlet = data?.outletId
+        task {
+            mutex.withLock {
+                val previous = requireNotNull(data)
+                require(previous.outletId == outlet) { "Outlet berubah, buka ulang halaman" }
+                val next = change(previous)
+                withContext(Dispatchers.IO) { ledger.save(previous, next) }
+                data = next
+                done()
+            }
         }
     }
 }

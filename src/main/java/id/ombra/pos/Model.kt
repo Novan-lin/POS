@@ -208,6 +208,9 @@ data class Store(
     val logs: List<LogEntry> = emptyList(),
     val customers: List<Customer> = emptyList(),
     val wallet: List<WalletEntry> = emptyList(),
+    val outletId: String = "utama",
+    val outletLabel: String = "Outlet utama",
+    val inactiveOutlets: List<Store> = emptyList(),
 ) {
     val activeShift
         get() = shifts.firstOrNull()?.takeIf { it.close.isEmpty() }
@@ -484,6 +487,12 @@ data class Store(
     }
 
     fun validate() {
+        require(outletId.isNotBlank() && outletLabel.isNotBlank())
+        require((inactiveOutlets.map { it.outletId } + outletId).distinct().size == inactiveOutlets.size + 1)
+        require((inactiveOutlets.map { it.outletLabel.lowercase() } + outletLabel.lowercase()).distinct().size == inactiveOutlets.size + 1)
+        require(inactiveOutlets.all { it.inactiveOutlets.isEmpty() && it.activeShift == null && it.staff.any { u -> u.role == "Owner" && u.enabled } })
+        if (inactiveOutlets.isNotEmpty()) require(staff.any { it.role == "Owner" && it.enabled })
+        inactiveOutlets.forEach { it.validate() }
         require(shop.logo.length <= 8192)
         require(staff.isEmpty() || staff.count { it.enabled && it.role == "Owner" } == 1)
         require(

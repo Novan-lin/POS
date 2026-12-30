@@ -13,7 +13,7 @@ Baseline: `main` 6ca4f19 (1.2.1). Phase 7 is audit/business behavior; phase 8 is
 | 5 | Scan produk | Barcode keyboard; test scanner fisik |
 | 6 | Laporan penjualan | Ada, tanpa batas langganan; uji filter dan ekspor |
 | 7 | Tren penjualan | Ada; periksa grafik dan angka |
-| 8 | Multi-outlet | Belum; rancang beberapa outlet lokal terpisah tanpa sinkronisasi server atau biaya |
+| 8 | Multi-outlet | Implementasi lokal awal; pemisahan data dan backup diuji JVM, UI/Room masih perlu tes Android |
 | 9 | Stok produk | Ada; cek reservasi, penjualan, refund |
 | 10 | Bahan baku & resep | Ada; cek HPP dan stok bersama |
 | 11 | Ekspor produk | CSV dasar; audit apakah bidang lanjutan perlu ikut |
@@ -48,9 +48,15 @@ Baseline: `main` 6ca4f19 (1.2.1). Phase 7 is audit/business behavior; phase 8 is
 - Buku mutasi berseri dengan ID transaksi; perubahan transaksi dan mutasi saldo disimpan dalam satu Store melalui transaksi Room yang sudah ada. Saldo adalah kewajiban, bukan omzet; kas masuk/keluar dari titipan masuk rekonsiliasi shift dan laporan penerimaan kas. Uji transaksi ganda, izin tarik, saldo kurang, refund dan backup.
 - Uji JVM (Kotlin 1.9.24 + serialization 1.6.2 yang disertakan Gradle, bukan versi Android project) menjalankan sumber model, operasi, pelanggan, laporan serta fungsi murni backup/receipt/CSV dengan JUnit: 27/27 lulus pada implementasi awal. Build Android Gradle penuh belum berhasil karena plugin Android 8.8.2 tidak dapat di-resolve oleh Gradle di lingkungan ini. Belum ada APK baru. UI Compose, update APK lama, LDPlayer/printer/scanner fisik belum diuji. Ulangi suite penuh dari Gradle saat build environment tersedia.
 
+## Tambahan: multi-outlet lokal (implementasi awal)
+
+- Owner dapat menambah outlet dari Pengaturan > Outlet dan berpindah setelah menutup shift serta menyimpan atau mengosongkan keranjang. Outlet baru dimulai kosong dengan PIN Owner yang sama, aturan awal dari outlet pembuat, dan data operasional terpisah; login kembali setelah pindah. Label outlet aktif terlihat di header. Ringkasan penjualan hari ini per outlet dan total tersedia untuk Owner.
+- Data lama otomatis menjadi Outlet utama. Daftar outlet lain disimpan dalam section SQLite terpisah melalui transaksi Room yang sama, sehingga mengubah keranjang tidak menulis ulang sejarah outlet lain. Backup manual/harian mencakup seluruh outlet; pemulihan file satu outlet ditolak jika perangkat sudah multi-outlet. Belum ada sinkronisasi lintas perangkat, server atau biaya langganan.
+- `OutletTest` menambah 2 kasus isolasi stok, penjualan, pelanggan, saldo, backup terenkripsi semua outlet, izin, guard shift/keranjang, kompatibilitas data lama dan serialisasi. Suite JVM sekarang 29/29 lulus; pengujian perangkat serta kode penyimpanan Room masih belum dilakukan. Gradle ditingkatkan dengan SDK 35, JDK 21, Gradle 8.10.2, proxy resmi lingkungan dan Java truststore sistem; build penuh sedang dicoba.
+
 ## Checkpoint berikutnya
 
 1. Pastikan branch ini digunakan, cek `main` terbaru dan jangan timpa perubahan lain. Jalankan Gradle build/unit tests/lint. Uji checkout Saldo & UI pelanggan menggunakan emulator terpisah dengan data dummy. Perbaiki setiap kegagalan. Jangan nyatakan rilis.
-2. Multi-outlet: pertahankan data lama sebagai outlet awal dan identitas bisnis; pisahkan data transaksi, stok, shift, pelanggan, laporan dan backup per outlet secara lokal, pergantian outlet hanya oleh Owner. Jangan tambahkan sinkronisasi lintas perangkat tanpa persetujuan dan spesifikasi. Uji isolasi, restart, backup/restore dan tidak bocor antar outlet. Hindari menghapus data atau downgrade.
+2. Verifikasi multi-outlet: kode lokal awal sudah ada. Uji pindah outlet di Android, restart aplikasi, penyimpanan Room, backup/restore, permission, laporan dan stok terpisah. Pastikan data lama utuh. Jangan tambahkan sinkronisasi lintas perangkat tanpa persetujuan dan spesifikasi.
 3. Audit 34 fitur berdasarkan kode dan skenario UJI-1.2.md, perluas tes regresi sesuai hasil. Periksa impor/ekspor lanjutan yang sudah ada dan pengingat kedaluwarsa. Fase 8 rapikan UI tiap halaman, responsif landscape tablet/layar kecil/font besar, aksesibilitas dan feedback.
 4. Jalankan full build, regression, QA device yang tersedia. Bila signing key lama tidak tersedia, berikan source dan hasil uji, jangan distribusikan APK yang tidak bisa memperbarui aplikasi lama. Jangan menimpa `main` atau rilis yang sudah terpasang tanpa validasi.

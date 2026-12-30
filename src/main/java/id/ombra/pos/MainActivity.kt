@@ -224,10 +224,10 @@ fun App(vm: Register) {
                 11 -> s.has("Dapur") || s.has("Antrean")
                 else -> true
             }
-    var screen by rememberSaveable { mutableIntStateOf(0) }
-    var menu by remember { mutableStateOf(false) }
-    var cart by rememberSaveable { mutableStateOf(false) }
-    var payment by rememberSaveable { mutableStateOf("") }
+    var screen by rememberSaveable(s?.outletId) { mutableIntStateOf(0) }
+    var menu by remember(s?.outletId) { mutableStateOf(false) }
+    var cart by rememberSaveable(s?.outletId) { mutableStateOf(false) }
+    var payment by rememberSaveable(s?.outletId) { mutableStateOf("") }
     fun go(index: Int) {
         screen = if (allowed(index)) index else 0
         menu = false
@@ -368,6 +368,7 @@ fun App(vm: Register) {
                                 TextButton({ go(1) }) { Text("Open Bill (${s.open.size})") }
                             }
                         }
+                        if (s.inactiveOutlets.isNotEmpty()) Text(s.outletLabel, color = muted, fontSize = 13.sp)
                         when (screen) {
                             0 ->
                                 if (cart && !wide) {
