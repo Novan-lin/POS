@@ -15,6 +15,16 @@ android {
         targetSdk 35
         versionCode 4
         versionName '1.2.1'
+        manifestPlaceholders = [appLabel: 'Ombra POS']
+    }
+    buildTypes {
+        qa {
+            initWith debug
+            applicationIdSuffix '.qa'
+            versionNameSuffix '-qa'
+            manifestPlaceholders = [appLabel: 'Ombra POS QA']
+            matchingFallbacks = ['debug']
+        }
     }
     buildFeatures { compose true }
     compileOptions {

@@ -503,6 +503,7 @@ data class Store(
         require(customers.map { it.id }.distinct().size == customers.size)
         validateWallet()
         require(rules.dine in 0..100 && rules.take in 0..100 && rules.member in 0..100)
+        rules.validateDiscounts()
         require(version == 1 && shop.name.isNotBlank() && shop.width in listOf(32, 48))
         require(items.map { it.id }.distinct().size == items.size)
         require((open + history).map { it.id }.distinct().size == open.size + history.size)

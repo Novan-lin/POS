@@ -16,10 +16,10 @@ Baseline: `main` 6ca4f19 (1.2.1). Phase 7 is audit/business behavior; phase 8 is
 | 8 | Multi-outlet | Implementasi lokal awal; pemisahan data dan backup diuji JVM, UI/Room masih perlu tes Android |
 | 9 | Stok produk | Ada; cek reservasi, penjualan, refund |
 | 10 | Bahan baku & resep | Ada; cek HPP dan stok bersama |
-| 11 | Ekspor produk | CSV dasar; audit apakah bidang lanjutan perlu ikut |
-| 12 | Upload produk dengan templat | Ada; audit validasi dan round trip |
+| 11 | Ekspor produk | CSV lengkap termasuk bahan, resep, paket, pajak, grosir, status, kedaluwarsa |
+| 12 | Upload produk dengan templat | Templat lengkap dan lama, validasi referensi dan rollback |
 | 13 | Upload pelanggan dengan templat | Ada; audit validasi dan duplikasi |
-| 14 | Diskon | Ada; uji nominal, persen, kombinasi membership |
+| 14 | Diskon | Diskon manual serta master preset Owner; uji snapshot dan kombinasi membership |
 | 15 | Pajak per produk | Ada; uji perhitungan |
 | 16 | Tipe order | Dine In/Takeaway; audit setting |
 | 17 | Kelola pegawai | Ada; audit akses dan PIN |
@@ -38,7 +38,7 @@ Baseline: `main` 6ca4f19 (1.2.1). Phase 7 is audit/business behavior; phase 8 is
 | 30 | Label tipe pembayaran | Ada; tes struk |
 | 31 | Logo usaha di struk | Ada; tes perangkat fisik |
 | 32 | Kelola bundel | Ada; uji stok komponen |
-| 33 | Pengingat kedaluwarsa | Peringatan stok/produk 7 hari di aplikasi; audit visibilitas |
+| 33 | Pengingat kedaluwarsa | Peringatan 7 hari dan lewat tanggal pada Kasir dan Inventori |
 | 34 | Harga grosir | Ada; uji ambang jumlah, pajak, diskon |
 
 ## Tambahan: saldo titipan pelanggan (implementasi awal di branch)
@@ -54,9 +54,30 @@ Baseline: `main` 6ca4f19 (1.2.1). Phase 7 is audit/business behavior; phase 8 is
 - Data lama otomatis menjadi Outlet utama. Daftar outlet lain disimpan dalam section SQLite terpisah melalui transaksi Room yang sama, sehingga mengubah keranjang tidak menulis ulang sejarah outlet lain. Backup manual/harian mencakup seluruh outlet; pemulihan file satu outlet ditolak jika perangkat sudah multi-outlet. Belum ada sinkronisasi lintas perangkat, server atau biaya langganan.
 - `OutletTest` menambah 2 kasus isolasi stok, penjualan, pelanggan, saldo, backup terenkripsi semua outlet, izin, guard shift/keranjang, kompatibilitas data lama dan serialisasi. Suite JVM sekarang 29/29 lulus; pengujian perangkat serta kode penyimpanan Room masih belum dilakukan. Gradle ditingkatkan dengan SDK 35, JDK 21, Gradle 8.10.2, proxy resmi lingkungan dan Java truststore sistem; build penuh sedang dicoba.
 
+## Fase 8 · perbaikan awal UI dan laporan outlet
+
+- Komponen umum: judul aksesibel, dialog adaptif hingga 560 dp, pasangan label/nilai dengan bobot dan jarak, tombol teks tengah, pilihan semantik/area sentuh 48 dp. Header menata judul/identitas outlet, tombol shift dan kunci; layout sempit atau font besar memilih mode keranjang tunggal.
+- Produk: pencarian mengambil lebar penuh pada layar sempit, aksi CSV/tambah turun ke baris sendiri; tabel ringkas pada font besar. Kedaluwarsa mendapat peringatan berlabel di kasir dan inventori untuk manager. Pelanggan: total saldo titipan ditampilkan sesuai filter.
+- Owner dapat melihat dan mengekspor ringkasan semua outlet untuk periode laporan; laporan aktif dan struk menyertakan identitas outlet. Supervisor tetap hanya melihat outlet aktif. Uji tambahan pembayaran saldo+Cash, refund dan rekonsiliasi shift; verifikasi total dua outlet.
+- Masih perlu tes UI langsung pada lebar 320/360/720/840/1090 dp, tablet landscape, font besar, form dengan keyboard aktif, printer dan scanner; jangan mengklaim sudah diuji perangkat jika belum.
+
+## Audit tambahan dan APK QA
+
+- Katalog lengkap dapat diekspor dan diimpor ke outlet kosong menggunakan templat versi lengkap. Templat lama tetap diterima. Referensi bahan/resep/bundel divalidasi mendahului penyimpanan; produk ganda ditolak tanpa mengubah data aktif. Escape field pembuka formula spreadsheet, delimiter dan tanda kutip.
+- Kelola preset diskon persen/nominal oleh Owner, kasir dapat memilih preset lalu konfirmasi; perubahan preset tidak mengubah riwayat.
+- Tambah uji barcode dan batas tujuh hari kedaluwarsa, absensi, status dapur yang stale, survei tidak ganda, isi struk, pembayaran kombinasi Cash/saldo, format penyimpanan lama dan baru. Wallet/outlet besar disimpan di section terpisah, bukan ditulis ulang ketika mengetuk keranjang.
+- `assembleQa` menghasilkan aplikasi dengan package `id.ombra.pos.qa`, terpisah dari produksi. Provider laporan memakai application ID aktual. Gunakan daftar [UJI-FASE-7-8.md](UJI-FASE-7-8.md) untuk pengujian langsung. Cloud ini tidak memiliki perangkat Android yang terhubung atau KVM.
+
 ## Checkpoint berikutnya
 
 1. Pastikan branch ini digunakan, cek `main` terbaru dan jangan timpa perubahan lain. Jalankan Gradle build/unit tests/lint. Uji checkout Saldo & UI pelanggan menggunakan emulator terpisah dengan data dummy. Perbaiki setiap kegagalan. Jangan nyatakan rilis.
 2. Verifikasi multi-outlet: kode lokal awal sudah ada. Uji pindah outlet di Android, restart aplikasi, penyimpanan Room, backup/restore, permission, laporan dan stok terpisah. Pastikan data lama utuh. Jangan tambahkan sinkronisasi lintas perangkat tanpa persetujuan dan spesifikasi.
 3. Audit 34 fitur berdasarkan kode dan skenario UJI-1.2.md, perluas tes regresi sesuai hasil. Periksa impor/ekspor lanjutan yang sudah ada dan pengingat kedaluwarsa. Fase 8 rapikan UI tiap halaman, responsif landscape tablet/layar kecil/font besar, aksesibilitas dan feedback.
 4. Jalankan full build, regression, QA device yang tersedia. Bila signing key lama tidak tersedia, berikan source dan hasil uji, jangan distribusikan APK yang tidak bisa memperbarui aplikasi lama. Jangan menimpa `main` atau rilis yang sudah terpasang tanpa validasi.
+
+## Hasil otomatis 30 Desember 2026
+
+- `testQaUnitTest assembleQa` — **BUILD SUCCESSFUL; 36 tes, 0 gagal, 0 error, 0 skip**, seluruh sumber Kotlin/Compose dan Room dikompilasi. APK QA diverifikasi oleh apksigner, package `id.ombra.pos.qa` (bukan paket produksi), versi `1.2.1-qa`, ukuran sekitar 9,8 MiB. SHA-256 `d9004830510fba62c7bae03248e64f9767700c9719f29e8bfb4c48186be55c8a`.
+- Cakupan logika: checkout Cash/QRIS, invoice ganda, pajak/layanan/grosir/diskon, paket/resep/reservasi/refund, laporan/ekspor XLSX, PIN/absensi/shift, membership/poin, kasbon/DP/pelunasan, survei, barcode/kedaluwarsa, status antrean/dapur, teks struk, CSV lengkap dan lama, isolasi outlet, saldo titipan dan backup/format data lama.
+- Semua 34 fitur checklist memiliki jalur implementasi di source; **ini bukan hasil uji langsung 34 fitur pada perangkat**. ADB tidak menemukan perangkat, cloud tidak memiliki KVM. Skenario UI runtime, Android Room pada perangkat, printer 58/80 mm, scanner fisik, upgrade versi produksi bertanda tangan asli dan pemulihan aktual masih menunggu emulator/perangkat. Gunakan APK QA terpisah dengan data uji.
+- `main` dan APK rilis 1.2.1 tetap tidak berubah; signing key produksi asli tidak tersedia di checkout ini. Lakukan build/tanda tangan produksi menggunakan kunci yang sama hanya setelah QA. Tidak ada data produksi yang diakses atau diubah.

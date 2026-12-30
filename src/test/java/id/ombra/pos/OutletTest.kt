@@ -33,6 +33,9 @@ class OutletTest {
         assertEquals(20000L,back.outletSales(now().take(10)))
         assertEquals(10000L,back.inactiveOutlets.single().outletSales(now().take(10)))
         assertEquals(1,back.history.size)
+        val summary = back.outletSummary(now().take(10), now().take(10))
+        assertEquals(listOf("Total", 30000L, 50000L, 0L), summary.last())
+        assertTrue(back.receiptShop().name.contains("Outlet utama"))
         back.validate()
     }
     @Test fun guardsAndLegacy() {

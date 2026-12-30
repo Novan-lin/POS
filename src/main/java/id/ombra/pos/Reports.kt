@@ -88,6 +88,7 @@ fun report(s: Store, start: String, end: String): Map<String, Rows> {
             .sortedByDescending { group -> group.sumOf { it.qty } }
     return linkedMapOf(
         "Ringkasan" to summary,
+        "Identitas outlet" to listOf(listOf("Outlet", s.outletLabel), listOf("Nama usaha", s.shop.name), listOf("Periode", "$start hingga $end")),
         "Transaksi" to
             listOf(listOf("Waktu", "Nomor", "Pelanggan", "Metode", "Nilai")) +
                 (sales.map { transaction(it, false) } + refunds.map { transaction(it, true) })

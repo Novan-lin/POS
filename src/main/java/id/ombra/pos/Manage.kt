@@ -29,44 +29,55 @@ fun Products(s: Store, vm: Register) {
         s.items.filter {
             (category == "Semua" || category == it.group) && it.name.contains(query, true)
         }
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = gap) {
-        Box(Modifier.weight(1f)) { Field("Cari produk", query) { query = it } }
-        Transfer(vm, s, false)
-        Box {
-            Button({ adding = true }, shape = round, contentPadding = PaddingValues(12.dp)) {
-                Icon(Icons.Default.Add, null)
-                Text("Tambah")
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val compact = maxWidth < 600.dp || androidx.compose.ui.platform.LocalDensity.current.fontScale > 1.25f
+        val controls: @Composable () -> Unit = {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = gap) {
+                Transfer(vm, s, false)
+                Box {
+                    Button({ adding = true }, shape = round, contentPadding = PaddingValues(12.dp)) {
+                        Icon(Icons.Default.Add, null)
+                        Text("Tambah")
+                    }
+                    DropdownMenu(adding, { adding = false }) {
+                        DropdownMenuItem(
+                            { Text("Produk satuan") },
+                            {
+                                adding = false
+                                launch(null, false)
+                            },
+                        )
+                        if (s.has("Resep"))
+                            DropdownMenuItem(
+                                { Text("Bahan baku") },
+                                {
+                                    adding = false
+                                    launch(Item("", "Bahan baku", 1, stock = 0, unit = "g"), false)
+                                },
+                            )
+                        if (s.has("Paket"))
+                            DropdownMenuItem(
+                                { Text("Paket bundling") },
+                                {
+                                    adding = false
+                                    launch(null, true)
+                                },
+                            )
+                    }
+                }
             }
-            DropdownMenu(adding, { adding = false }) {
-                DropdownMenuItem(
-                    { Text("Produk satuan") },
-                    {
-                        adding = false
-                        launch(null, false)
-                    },
-                )
-                if (s.has("Resep"))
-                    DropdownMenuItem(
-                        { Text("Bahan baku") },
-                        {
-                            adding = false
-                            launch(Item("", "Bahan baku", 1, stock = 0, unit = "g"), false)
-                        },
-                    )
-                if (s.has("Paket"))
-                    DropdownMenuItem(
-                        { Text("Paket bundling") },
-                        {
-                            adding = false
-                            launch(null, true)
-                        },
-                    )
-            }
+        }
+        if (compact) Column(verticalArrangement = gap) {
+            Field("Cari produk", query) { query = it }
+            controls()
+        } else Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = gap) {
+            Box(Modifier.weight(1f)) { Field("Cari produk", query) { query = it } }
+            controls()
         }
     }
     Options(listOf("Semua") + s.shop.groups, category) { category = it }
     BoxWithConstraints {
-        val detailed = maxWidth >= 680.dp
+        val detailed = maxWidth >= 680.dp && androidx.compose.ui.platform.LocalDensity.current.fontScale <= 1.25f
         LazyColumn {
             if (found.isEmpty())
                 item {
@@ -270,20 +281,16 @@ fun Inventory(s: Store, vm: Register) {
     var item by remember { mutableStateOf<Item?>(null) }
     LazyColumn(verticalArrangement = gap) {
         item {
-            if (s.has("Kedaluwarsa"))
-                s.items
-                    .filter {
-                        it.active &&
-                            it.expiry != "" &&
-                            it.expiry <= LocalDate.now().plusDays(7).toString()
+            if (s.has("Kedaluwarsa")) {
+                val alerts = s.expiryWarnings()
+                if (alerts.isNotEmpty()) {
+                    Title("Peringatan kedaluwarsa", 18)
+                    alerts.forEach {
+                        val expired = it.expiry < LocalDate.now().toString()
+                        PairRow(it.name, if (expired) "Lewat ${it.expiry}" else "Segera ${it.expiry}")
                     }
-                    .sortedBy { it.expiry }
-                    .forEach {
-                        Text(
-                            "${it.name} · Kedaluwarsa ${it.expiry}",
-                            color = MaterialTheme.colorScheme.error,
-                        )
-                    }
+                }
+            }
             Text(
                 "Ketuk produk untuk mencatat perubahan stok. Aktifkan pelacakan melalui menu Produk."
             )
@@ -315,7 +322,7 @@ fun Inventory(s: Store, vm: Register) {
             Options(listOf("Masuk", "Keluar", "Rusak", "Hitung fisik"), kind) { kind = it }
             Field("Jumlah", qty, true) { qty = it }
             Field("Alasan", note) { note = it }
-            Action("Simpan", note.isNotBlank() && qty.toIntOrNull() != null) {
+            Action("Simpan", note.isNotBlank() && (qty.toIntOrNull() ?: -1) >= (if (kind == "Hitung fisik") 0 else 1)) {
                 vm.edit({ item = null }) {
                     val old = it.item(p.id)
                     val next =

@@ -72,3 +72,11 @@ Cadangkan data sebelum memperbarui. Pasang APK dari `releases/current.txt` denga
 - Dengan diskon member 10%, transaksi Rp40.000 tanpa pajak atau layanan menjadi Rp36.000. Setelah lunas, pelanggan memperoleh tiga poin. Simpan pesanan kedua yang memakai ketiganya sebagai Open Bill. Pesanan lain tidak boleh bisa memakai poin tersebut.
 - Ubah nama pelanggan melalui Supervisor. Periksa nama baru di Open Bill dan nama lama di riwayat. Nonaktifkan member dan cek bahwa potongan serta penukaran tidak tertinggal di keranjang.
 - Beralih dari Riwayat terfilter ke Open Bill. Periksa pesanan dapur yang diubah setelah siap. Nomor antrean harus tetap dan status kembali ke Baru.
+
+## Pengembangan Fase 7–8 (branch phase-7-8-continuation)
+
+Lihat [checklist fitur dan status pengujian](FASE-7-8.md). Fitur baru saldo titipan, diskon tersimpan, dan multi-outlet lokal bisa diatur lewat Pengaturan oleh Owner. Multi-outlet memakai penyimpanan terpisah pada satu perangkat, bukan sinkronisasi antartablet. Backup mencakup semua outlet; jangan hapus aplikasi lama.
+
+Untuk pengetesan independen, `./gradlew testDebugUnitTest assembleQa` menghasilkan aplikasi **Ombra POS QA** dengan application ID `id.ombra.pos.qa`, terpisah dari `id.ombra.pos`. Instal di emulator atau perangkat uji dengan data contoh; jangan gunakan untuk transaksi sungguhan. APK QA tidak dapat menggantikan rilis produksi. Rilis produksi harus menggunakan signing key lama dan versionCode lebih tinggi setelah lolos QA.
+
+CSV katalog lengkap memuat ID, harga, stok, kedaluwarsa, barcode, status aktif, pajak, grosir, bahan/resep dan bundel. Referensi `ID=jumlah` dipisah koma pada kolom Resep/Paket; untuk produk tanpa referensi ID boleh kosong (dibuat otomatis). Impor hanya menambah, bukan mengganti produk lama; seluruh baris divalidasi sebelum penyimpanan. Templat enam kolom lama tetap didukung. Cadangan terenkripsi tetap format pemulihan penuh (bukan CSV).

@@ -36,3 +36,18 @@ fun Store.switchOutlet(targetId: String, actor: String): Store {
 fun Store.outletSales(day: String) = history.filter { it.paid.take(10) == day }.sumOf { it.total } -
     history.filter { it.paid.isNotEmpty() && it.reversed.take(10) == day }.sumOf { it.total }
 
+
+fun Store.outletDisplayName() = if (inactiveOutlets.isEmpty()) shop.name else "${shop.name} - $outletLabel"
+
+fun Store.receiptShop() = shop.copy(name = outletDisplayName())
+
+fun Store.outletSummary(start: String, end: String): Rows {
+    val rows = (listOf(this) + inactiveOutlets).map { outlet ->
+        val report = report(outlet, start, end)
+        val summary = report.getValue("Ringkasan").associate { it.first() to it.last() }
+        val payments = report.getValue("Pembayaran").associate { it.first() to it.last() }
+        listOf(outlet.outletLabel, summary.getValue("Penjualan bersih"), payments.getValue("Cash"), payments.getValue("QRIS"))
+    }
+    return listOf(listOf("Outlet", "Penjualan bersih", "Penerimaan tunai", "Penerimaan QRIS")) +
+        rows + listOf(listOf("Total") + (1..3).map { column -> rows.sumOf { it[column] as Long } })
+}

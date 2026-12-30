@@ -152,6 +152,7 @@ fun Settings(s: Store, vm: Register) {
         OutletPanel(s, vm)
         HorizontalDivider()
         Modules(s, vm)
+        if (s.has("Diskon")) DiscountSettings(s, vm)
         Title("Profil dan struk", 18)
         Toggle("Ringkas struk", shop.compact) { v ->
             vm.edit { it.copy(shop = it.shop.copy(compact = v)) }
@@ -181,7 +182,7 @@ fun Settings(s: Store, vm: Register) {
         Options(listOf("58 mm", "80 mm"), if (shop.width == 32) "58 mm" else "80 mm") { mode ->
             vm.edit { it.copy(shop = it.shop.copy(width = if (mode == "58 mm") 32 else 48)) }
         }
-        PrintButton(vm, shop, null)
+        PrintButton(vm, s.receiptShop(), null)
         BackupControls(s, vm)
     }
 }

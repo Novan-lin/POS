@@ -34,20 +34,24 @@ fun Reports(s: Store, vm: Register, showBills: () -> Unit) {
     var end by rememberSaveable { mutableStateOf(today.toString()) }
     val valid =
         runCatching { !LocalDate.parse(start).isAfter(LocalDate.parse(end)) }.getOrDefault(false)
-    val book = remember(s, start, end) { report(s, start, end) }
+    val book = remember(s, start, end, vm.owner) {
+        val active = report(s, start, end)
+        if (vm.owner && s.inactiveOutlets.isNotEmpty()) active + ("Semua Outlet" to s.outletSummary(start,end)) else active
+    }
+    val reportName = s.outletDisplayName().replace(Regex("[^A-Za-z0-9_-]"), "-").take(70)
     val context = LocalContext.current
     fun export(ext: String) =
         vm.task {
             val file =
                 withContext(Dispatchers.IO) {
                     val folder = File(context.cacheDir, "reports").apply { mkdirs() }
-                    File(folder, "Ombra-$start-$end.$ext").apply {
+                    File(folder, "$reportName-$start-$end.$ext").apply {
                         outputStream().use {
-                            if (ext == "pdf") pdf(book, s.shop.name, it) else excel(book, it)
+                            if (ext == "pdf") pdf(book, s.outletDisplayName(), it) else excel(book, it)
                         }
                     }
                 }
-            val uri = FileProvider.getUriForFile(context, "id.ombra.pos.files", file)
+            val uri = FileProvider.getUriForFile(context, "${context.packageName}.files", file)
             val share =
                 Intent(Intent.ACTION_SEND).apply {
                     type = context.contentResolver.getType(uri) ?: "application/octet-stream"
@@ -61,7 +65,7 @@ fun Reports(s: Store, vm: Register, showBills: () -> Unit) {
         vm.task {
             withContext(Dispatchers.IO) {
                 checkNotNull(context.contentResolver.openOutputStream(uri)).use {
-                    if (ext == "pdf") pdf(book, s.shop.name, it) else excel(book, it)
+                    if (ext == "pdf") pdf(book, s.outletDisplayName(), it) else excel(book, it)
                 }
             }
             vm.message = "Laporan tersimpan"
@@ -95,7 +99,7 @@ fun Reports(s: Store, vm: Register, showBills: () -> Unit) {
             "Laba Rugi",
             "Tren",
             "Operasional",
-        )
+        ) + if (vm.owner && s.inactiveOutlets.isNotEmpty()) listOf("Semua Outlet") else emptyList()
     val day = DateTimeFormatter.ofPattern("d MMM yyyy", Locale.forLanguageTag("id-ID"))
     fun dateLabel(date: String) = LocalDate.parse(date).format(day)
     fun pickDate(value: String, set: (String) -> Unit) {
@@ -167,7 +171,7 @@ fun Reports(s: Store, vm: Register, showBills: () -> Unit) {
                         { Text("Simpan $format") },
                         onClick = {
                             exporting = false
-                            val name = "Ombra-$start-$end.$ext"
+                            val name = "$reportName-$start-$end.$ext"
                             if (ext == "pdf") pdfFile.launch(name) else excelFile.launch(name)
                         },
                     )
@@ -382,6 +386,7 @@ fun Reports(s: Store, vm: Register, showBills: () -> Unit) {
                 }
                 records(book.getValue(group), compact)
             }
+            7 -> records(book.getValue("Semua Outlet"), compact)
             4 ->
                 item {
                     ReportGroup(

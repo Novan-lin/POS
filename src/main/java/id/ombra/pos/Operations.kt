@@ -96,6 +96,7 @@ data class Rules(
     val member: Int = 0,
     val cashLabel: String = "Tunai",
     val qrLabel: String = "QR statis",
+    val discounts: List<DiscountPreset> = emptyList(),
 )
 
 fun Store.has(feature: String) = feature in rules.features
@@ -199,4 +200,34 @@ fun Rules.toggleFeature(feature: String, on: Boolean): Rules {
         if (feature == "Pelanggan") next.removeAll(setOf("Kasbon", "Membership", "Saldo titipan"))
     }
     return copy(features = next)
+}
+
+fun Store.expiryWarnings(day: java.time.LocalDate = java.time.LocalDate.now()): List<Item> =
+    if (!has("Kedaluwarsa")) emptyList()
+    else items.filter { it.active && it.expiry.isNotBlank() && it.expiry <= day.plusDays(7).toString() }.sortedBy { it.expiry }
+
+fun Store.scanProduct(code: String): Item? = if (!has("Barcode") || code.isBlank()) null
+    else items.firstOrNull { it.barcode == code.trim() && it.active && it.unit.isEmpty() && (has("Paket") || it.parts.isEmpty()) }
+
+fun Store.attendance(actor: String, previous: LogEntry?): Store {
+    require(has("Absensi") && staff.any { it.name == actor && it.enabled }) { "Absensi tidak tersedia" }
+    val last = logs.firstOrNull { it.who == actor && it.event in listOf("Absen masuk", "Absen pulang") }
+    require(last == previous) { "Absensi telah berubah, periksa ulang" }
+    return log(actor, if (last?.event == "Absen masuk") "Absen pulang" else "Absen masuk")
+}
+
+fun Store.submitSurvey(id: String, rating: Int): Store {
+    require(has("Survei") && rating in 1..5) { "Nilai survei 1–5" }
+    val b = history.find { it.id == id }
+    require(b != null && b.paid.isNotBlank() && b.reversed.isBlank() && b.rating == 0) { "Survei sudah dicatat atau transaksi tidak aktif" }
+    return copy(history = history.map { if (it.id == id) it.copy(rating = rating) else it })
+}
+
+fun Store.advanceKitchen(expected: Bill): Store {
+    require(has("Dapur") || has("Antrean")) { "Pesanan sedang nonaktif" }
+    val current = (open + history).find { it.id == expected.id }
+    require(current == expected && expected.reversed.isBlank() && (expected.tracked || expected.paid.isBlank())) { "Pesanan telah berubah" }
+    val next = when(expected.stage) { "Baru" -> "Diproses"; "Diproses" -> "Siap"; "Siap" -> "Selesai"; else -> error("Pesanan sudah selesai") }
+    fun update(b: Bill) = if (b.id == expected.id) b.copy(stage=next) else b
+    return copy(open=open.map(::update), history=history.map(::update), draft=update(draft))
 }

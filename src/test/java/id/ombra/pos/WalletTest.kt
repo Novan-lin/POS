@@ -50,6 +50,21 @@ class WalletTest {
         end.validate()
     }
 
+    @Test fun mixedCashAndRefundPreserveChangeDeposit() {
+        val funded = base.moveWallet(customer.id, 20000, "Kasir", false, "top-up")
+        val cart = funded.selectClient(customer).add(item)
+        val paid = cart.pay(cart.draft.id, "Cash", 50000, "Kasir", saldo = 20000, saveChange = 10000)
+        assertEquals(2000L, paid.history.single().cashChange)
+        assertEquals(10000L, paid.walletBalance(customer.id))
+        assertEquals(168000L, paid.expected(paid.activeShift!!))
+        val reversed = paid.refund(cart.draft.id, "Uji", emptySet())
+        assertEquals(30000L, reversed.walletBalance(customer.id))
+        assertEquals(130000L, reversed.expected(reversed.activeShift!!))
+        assertEquals(0L, report(reversed, day, day).getValue("Ringkasan")[4][1])
+        assertEquals(30000L, report(reversed, day, day).getValue("Pembayaran")[0][1])
+        reversed.validate()
+    }
+
     @Test fun invalidWalletCheckoutLeavesStoreUntouched() {
         val cart = base.selectClient(customer).add(item)
         assertThrows(IllegalArgumentException::class.java) { cart.pay(cart.draft.id,"Cash",100000,saveChange=42001) }

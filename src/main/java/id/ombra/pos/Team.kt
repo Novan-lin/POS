@@ -63,14 +63,7 @@ fun Team(s: Store, vm: Register) {
                 last?.let { Text("${it.event} · ${it.time}") }
                 val next = if (last?.event == "Absen masuk") "Absen pulang" else "Absen masuk"
                 Action(next) {
-                    vm.edit { current ->
-                        require(
-                            current.logs.firstOrNull {
-                                it.who == who && it.event.startsWith("Absen ")
-                            } == last
-                        )
-                        current.log(who, next)
-                    }
+                    vm.edit { current -> current.attendance(who,last) }
                 }
             }
             if (s.staff.isNotEmpty())

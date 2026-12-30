@@ -62,6 +62,7 @@ fun Customers(s: Store, vm: Register, checkout: () -> Unit) {
                     money(results.sumOf { c -> records[c.id].orEmpty().sumOf { it.balance } }),
             )
         }
+        if (s.has("Saldo titipan")) PairRow("Total saldo titipan", money(results.sumOf { s.walletBalance(it.id) }))
         LazyColumn(state = scroll, verticalArrangement = gap) {
             if (results.isEmpty())
                 item {
@@ -307,6 +308,17 @@ fun Discount(s: Store, vm: Register) {
             var value by remember {
                 mutableStateOf(if (b.fixed > 0) b.fixed.toString() else b.rate.toString())
             }
+            if (s.rules.discounts.isNotEmpty()) {
+                Title("Diskon tersimpan", 17)
+                s.rules.discounts.forEach { preset ->
+                    OutlinedButton({
+                        type = if (preset.rate > 0) "%" else "Rp"
+                        value = if (preset.rate > 0) preset.rate.toString() else preset.fixed.toString()
+                    }, enabled = preset.fixed <= b.subtotal, shape = round) {
+                        Text("${preset.name} · ${preset.display()}")
+                    }
+                }
+            }
             Options(listOf("%", "Rp"), type) {
                 type = it
                 value = ""
@@ -316,17 +328,11 @@ fun Discount(s: Store, vm: Register) {
                 Text(
                     "Member ${b.loyalty}%. Tarif terbesar berlaku. Nominal tetap ditambah diskon member."
                 )
-            val n = value.toLongOrNull() ?: 0
+            val n = value.toLongOrNull() ?: 0L
             Action("Terapkan", n <= if (type == "%") 100L else b.subtotal) {
-                vm.edit({ show = false }) {
-                    it.copy(
-                        draft =
-                            it.draft.copy(
-                                rate = if (type == "%") n.toInt() else 0,
-                                fixed = if (type == "Rp") n else 0,
-                                used = 0,
-                            )
-                    )
+                vm.edit({ show = false }) { current ->
+                    require(current.draft == b) { "Pesanan berubah. Periksa diskon ulang." }
+                    current.applyDiscount(if (type == "%") n.toInt() else 0, if (type == "Rp") n else 0L)
                 }
             }
         }
@@ -363,20 +369,12 @@ fun Kitchen(s: Store, vm: Register) {
                         else -> "Selesai"
                     }
                 Button({
-                    vm.edit { current ->
-                        fun update(order: Bill) =
-                            if (order.id == b.id) order.copy(stage = next) else order
-                        current.copy(
-                            open = current.open.map(::update),
-                            history = current.history.map(::update),
-                            draft = update(current.draft),
-                        )
-                    }
+                    vm.edit { current -> current.advanceKitchen(b) }
                 }) {
                     Text("Tandai $next")
                 }
             }
-            if (s.has("Dapur")) PrintButton(vm, s.shop, b, true)
+            if (s.has("Dapur")) PrintButton(vm, s.receiptShop(), b, true)
             HorizontalDivider()
         }
     }
@@ -388,12 +386,7 @@ fun Survey(b: Bill, vm: Register) {
     if (rating == 0) {
         Text("Bagaimana pelayanan kami? 1–5")
         Options((1..5).map { it.toString() }, "") { v ->
-            vm.edit {
-                it.copy(
-                    history =
-                        it.history.map { o -> if (o.id == b.id) o.copy(rating = v.toInt()) else o }
-                )
-            }
+            vm.edit { it.submitSurvey(b.id,v.toInt()) }
         }
     } else Text("Penilaian $rating/5 · Terima kasih")
 }

@@ -12,44 +12,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.*
 import kotlinx.coroutines.*
 
-fun header(client: Boolean) =
-    if (client) "Nama;Telepon;Member" else "Nama;Kategori;Harga;Modal;Stok;Barcode"
-
-fun safeCsv(t: String): String {
-    val clean = t.replace(';', ',').replace('\n', ' ').replace('\r', ' ').replace('"', '\'')
-    return if (clean.trimStart().firstOrNull() in listOf('=', '+', '-', '@')) "'$clean" else clean
-}
-
-fun Store.importCsv(client: Boolean, lines: List<String>): Store {
-    require(lines.size in 2..2001 && lines.first().removePrefix("\uFEFF") == header(client)) {
-        "Gunakan templat dengan 1–2000 baris data"
-    }
-    return lines.drop(1).foldIndexed(this) { index, store, row ->
-        val f = row.split(';').map { it.trim() }
-        require(f.size == (if (client) 3 else 6) && f.all { it.length <= 120 }) {
-            "Periksa baris ${index+2}"
-        }
-        if (client) {
-            require(f[2] in listOf("0", "1"))
-            store.putClient(Customer(f[0], f[1], f[2] == "1"))
-        } else {
-            require(store.items.none { it.name.equals(f[0], true) && it.group == f[1] }) {
-                "Produk sudah ada di baris ${index+2}"
-            }
-            store.put(
-                Item(
-                    f[0],
-                    f[1],
-                    f[2].toLong(),
-                    f[3].takeIf { it != "" }?.toLong(),
-                    f[4].takeIf { it != "" }?.toInt(),
-                    barcode = f[5],
-                )
-            )
-        }
-    }
-}
-
 @Composable
 fun Transfer(vm: Register, s: Store, client: Boolean) {
     val resolver = LocalContext.current.contentResolver
@@ -62,25 +24,9 @@ fun Transfer(vm: Register, s: Store, client: Boolean) {
                 vm.task {
                     withContext(Dispatchers.IO) {
                         requireNotNull(resolver.openOutputStream(uri)).bufferedWriter().use { out ->
-                            out.appendLine(header(client))
-                            if (!template)
-                                s.items
-                                    .filter { it.unit.isEmpty() }
-                                    .forEach { p ->
-                                        out.appendLine(
-                                            listOf(
-                                                    p.name,
-                                                    p.group,
-                                                    p.price,
-                                                    p.cost,
-                                                    p.stock,
-                                                    p.barcode,
-                                                )
-                                                .joinToString(";") {
-                                                    safeCsv(it?.toString().orEmpty())
-                                                }
-                                        )
-                                    }
+                            out.appendLine(if (client) header(true) else catalogHeader)
+                            if (!template && !client)
+                                s.items.forEach { out.appendLine(catalogRow(it)) }
                         }
                     }
                     vm.message = "CSV tersimpan"
@@ -131,7 +77,7 @@ fun Transfer(vm: Register, s: Store, client: Boolean) {
             Text(
                 if (client) "Member 1 atau 0. Simpan telepon sebagai teks."
                 else
-                    "Harga dalam rupiah. Impor sebagai produk satuan. Resep dan paket tidak ikut diekspor."
+                    "Harga rupiah. Templat lengkap mencakup stok, barcode, resep, paket, pajak, grosir dan tanggal kedaluwarsa. Referensi resep/paket memakai ID produk. Templat lama tetap diterima."
             )
             OutlinedButton({
                 template = true

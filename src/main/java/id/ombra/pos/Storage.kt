@@ -21,6 +21,8 @@ interface Pages {
 
     @Query("SELECT * FROM Page ORDER BY section, position") fun all(): List<Page>
 
+    @Query("SELECT COUNT(*) FROM Page WHERE section = :section") fun sectionCount(section: String): Int
+
     @Insert(onConflict = OnConflictStrategy.REPLACE) fun put(page: Page)
 
     @Query("DELETE FROM Page WHERE section = :section AND position >= :size")
@@ -42,34 +44,24 @@ abstract class Ledger : RoomDatabase() {
             }
             return data.toString("UTF-8")
         }
-        return storeJson
-            .decodeFromString<Store>(readSection("current"))
-            .copy(
-                history = storeJson.decodeFromString(readSection("history")),
-                changes = storeJson.decodeFromString(readSection("changes")),
-                expenses = storeJson.decodeFromString(readSection("expenses")),
-                inactiveOutlets = if ("outlets" in sections) storeJson.decodeFromString(readSection("outlets")) else emptyList(),
-            )
+        return decodeSections(sections.keys, ::readSection)
     }
 
     fun save(previous: Store, store: Store) {
         // Cart taps should not rewrite years of completed sales.
         runInTransaction {
             val initial = pages().count() == 0
-            write(
-                "current",
-                storeJson.encodeToString(
-                    store.copy(history = emptyList(), changes = emptyList(), expenses = emptyList(), inactiveOutlets = emptyList())
-                ),
-            )
+            write("current", store.encodeCurrentSection())
             if (initial || previous.history !== store.history)
                 write("history", storeJson.encodeToString(store.history))
             if (initial || previous.changes !== store.changes)
                 write("changes", storeJson.encodeToString(store.changes))
             if (initial || previous.expenses !== store.expenses)
                 write("expenses", storeJson.encodeToString(store.expenses))
-            if (initial || previous.inactiveOutlets !== store.inactiveOutlets)
+            if (initial || previous.inactiveOutlets !== store.inactiveOutlets || pages().sectionCount("outlets") == 0)
                 write("outlets", storeJson.encodeToString(store.inactiveOutlets))
+            if (initial || previous.wallet !== store.wallet || pages().sectionCount("wallet") == 0)
+                write("wallet", storeJson.encodeToString(store.wallet))
         }
     }
 

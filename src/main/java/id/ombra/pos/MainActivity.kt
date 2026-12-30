@@ -13,6 +13,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.List
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -20,11 +21,16 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.*
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.*
 import androidx.compose.ui.text.input.*
 import androidx.compose.ui.unit.*
 import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.viewmodel.compose.viewModel
 
 val forest = Color(0xff103e32)
@@ -97,13 +103,13 @@ class MainActivity : ComponentActivity() {
 
 @Composable
 fun Title(value: String, size: Int = 22) {
-    Text(value, fontSize = size.sp, fontWeight = FontWeight.Bold, lineHeight = (size + 6).sp)
+    Text(value, Modifier.semantics { heading() }, fontSize = size.sp, fontWeight = FontWeight.Bold, lineHeight = (size + 6).sp)
 }
 
 @Composable
 fun Action(label: String, enabled: Boolean = true, onClick: () -> Unit) {
     Button(onClick, Modifier.fillMaxWidth().heightIn(min = 52.dp), enabled, shape = round) {
-        Text(label, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+        Text(label, fontSize = 16.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
     }
 }
 
@@ -163,6 +169,7 @@ fun Options(values: List<String>, selected: String, select: (String) -> Unit) {
             val active = it == selected
             TextButton(
                 { select(it) },
+                modifier = Modifier.heightIn(min = 48.dp).semantics { this.selected = active },
                 shape = round,
                 colors =
                     ButtonDefaults.textButtonColors(
@@ -178,8 +185,8 @@ fun Options(values: List<String>, selected: String, select: (String) -> Unit) {
 
 @Composable
 fun Popup(title: String, close: () -> Unit, body: @Composable ColumnScope.() -> Unit) {
-    Dialog(close) {
-        Surface(shape = RoundedCornerShape(20.dp)) {
+    Dialog(onDismissRequest = close, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        Surface(Modifier.widthIn(max = 560.dp).fillMaxWidth(.94f), shape = RoundedCornerShape(20.dp)) {
             Column(
                 Modifier.fillMaxWidth()
                     .imePadding()
@@ -202,9 +209,10 @@ fun PairRow(left: String, right: String) {
     Row(
         Modifier.fillMaxWidth().padding(vertical = 5.dp),
         verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Text(left, Modifier.weight(1f))
-        Text(right, fontWeight = FontWeight.SemiBold)
+        Text(left, Modifier.weight(1.2f))
+        Text(right, Modifier.weight(1f), fontWeight = FontWeight.SemiBold, textAlign = TextAlign.End)
     }
 }
 
@@ -249,8 +257,9 @@ fun App(vm: Register) {
             LaunchedEffect(screen) { go(0) }
         } else
             BoxWithConstraints(Modifier.safeDrawingPadding().imePadding()) {
-                val wide = maxWidth >= 840.dp
+                val wide = maxWidth >= 840.dp && LocalDensity.current.fontScale <= 1.25f
                 var collapsed by rememberSaveable { mutableStateOf(false) }
+                val expiring = s.expiryWarnings().size
                 val fullNav = maxWidth >= 1090.dp && !collapsed
                 val sidebar: @Composable (Boolean) -> Unit = { labels ->
                     Column(
@@ -292,8 +301,8 @@ fun App(vm: Register) {
                                     if (icon != null)
                                         Icon(
                                             icon,
-                                            if (labels) null else name,
-                                            tint = tint,
+                                            if (labels) null else if (i == 4 && expiring > 0) "$name, $expiring peringatan kedaluwarsa" else name,
+                                            tint = if (i == 4 && expiring > 0) MaterialTheme.colorScheme.error else tint,
                                             modifier = Modifier.size(21.dp),
                                         )
                                     else
@@ -329,6 +338,8 @@ fun App(vm: Register) {
                                                 if (i == screen) FontWeight.Bold
                                                 else FontWeight.Medium,
                                         )
+                                    if (labels && i == 4 && expiring > 0)
+                                        Text(expiring.toString(), color = MaterialTheme.colorScheme.error, fontWeight = FontWeight.Bold)
                                     if (labels && i == 1 && s.open.isNotEmpty())
                                         Text(
                                             s.open.size.toString(),
@@ -353,22 +364,26 @@ fun App(vm: Register) {
                                 IconButton({ if (wide) collapsed = !collapsed else menu = true }) {
                                     Icon(Icons.Default.Menu, "Menu")
                                 }
-                            Title(if (cart && !wide) "Keranjang" else screens[screen])
-                            if (screen == 0 && s.has("Shift") && s.activeShift == null)
+                            Column(Modifier.weight(1f)) {
+                                Title(if (cart && !wide) "Keranjang" else screens[screen])
+                                if (s.inactiveOutlets.isNotEmpty()) Text(s.outletLabel, color = muted, fontSize = 13.sp)
+                            }
+                            if (wide && screen == 0 && s.has("Shift") && s.activeShift == null)
                                 TextButton({ go(8) }) { Text("Buka shift") }
                             if (s.staff.isNotEmpty())
-                                TextButton({ vm.logout() }, Modifier.weight(1f)) {
-                                    Text(
-                                        if (wide) "${vm.actor.take(16)} · Kunci" else "Kunci",
-                                        maxLines = 1,
-                                    )
-                                }
-                            if (screen == 0 && wide && !fullNav && s.open.isNotEmpty()) {
-                                Spacer(Modifier.weight(1f))
-                                TextButton({ go(1) }) { Text("Open Bill (${s.open.size})") }
-                            }
+                                TextButton({ vm.logout() }) { Text(if (wide) "${vm.actor.take(12)} · Kunci" else "Kunci", maxLines = 1) }
+                            if (screen == 0 && wide && !fullNav && s.open.isNotEmpty())
+                                TextButton({ go(1) }) { Text("Bill (${s.open.size})") }
                         }
-                        if (s.inactiveOutlets.isNotEmpty()) Text(s.outletLabel, color = muted, fontSize = 13.sp)
+                        if (!wide && screen == 0 && s.has("Shift") && s.activeShift == null)
+                            OutlinedButton({ go(8) }, modifier = Modifier.fillMaxWidth(), shape = round) { Text("Buka shift") }
+                        if (screen == 0 && vm.manager && expiring > 0)
+                            Surface(color = MaterialTheme.colorScheme.errorContainer, shape = round) {
+                                Row(Modifier.fillMaxWidth().clickable { go(4) }.padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    Text("$expiring produk / bahan mendekati atau melewati kedaluwarsa", Modifier.weight(1f), color = MaterialTheme.colorScheme.onErrorContainer)
+                                    Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, "Periksa inventori")
+                                }
+                            }
                         when (screen) {
                             0 ->
                                 if (cart && !wide) {
@@ -437,8 +452,8 @@ fun App(vm: Register) {
                 vm.receipt?.let { b ->
                     Popup("Transaksi berhasil", { vm.receipt = null }) {
                         Detail(b)
-                        PrintButton(vm, s.shop, b)
-                        if (s.has("Dapur")) PrintButton(vm, s.shop, b, true)
+                        PrintButton(vm, s.receiptShop(), b)
+                        if (s.has("Dapur")) PrintButton(vm, s.receiptShop(), b, true)
                         if (s.has("Survei")) Survey(b, vm)
                         Action("Transaksi Baru") { vm.receipt = null }
                     }
@@ -465,17 +480,9 @@ fun ColumnScope.Catalog(s: Store, vm: Register, manage: () -> Unit) {
     var query by rememberSaveable { mutableStateOf("") }
     var group by rememberSaveable { mutableStateOf("Semua") }
     Field("Cari produk", query) { query = it }
-    if (s.has("Barcode") && query.isNotBlank())
-        s.items
-            .firstOrNull {
-                it.barcode == query &&
-                    it.active &&
-                    it.unit.isEmpty() &&
-                    (s.has("Paket") || it.parts.isEmpty())
-            }
-            ?.let { p ->
-                Button({ vm.edit({ query = "" }) { it.add(p) } }) { Text("Tambah ${p.name}") }
-            }
+    s.scanProduct(query)?.let { p ->
+        Button({ vm.edit({ query = "" }) { it.add(p) } }, enabled = s.available(p)) { Text("Tambah ${p.name}") }
+    }
     Options(listOf("Semua") + s.shop.groups, group) { group = it }
     val found =
         s.items.filter {

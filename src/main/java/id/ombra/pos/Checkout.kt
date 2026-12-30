@@ -348,8 +348,8 @@ fun Orders(s: Store, vm: Register, open: Boolean, resume: () -> Unit) {
                         current.copy(draft = if (d.id == b.id) d else b)
                     }
                 }
-            else if (b.paid.isNotBlank()) PrintButton(vm, s.shop, b)
-            if (s.has("Dapur") && b.reversed.isEmpty()) PrintButton(vm, s.shop, b, true)
+            else if (b.paid.isNotBlank()) PrintButton(vm, s.receiptShop(), b)
+            if (s.has("Dapur") && b.reversed.isEmpty()) PrintButton(vm, s.receiptShop(), b, true)
             if (b.reversed.isEmpty() && vm.manager) {
                 val label = if (open) "Batalkan bill" else "Refund penuh"
                 if (!reverse) TextButton({ reverse = true }) { Text(label) }
