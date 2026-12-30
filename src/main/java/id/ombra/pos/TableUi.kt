@@ -139,7 +139,14 @@ fun TablesScreen(s: Store, vm: Register, checkout: () -> Unit) {
                     }
                 }
                 OutlinedButton({ moving = true }, shape = round) { Text("Pindah meja") }
+                val pending = s.pendingTickets(name)
+                if (pending.isNotEmpty()) {
+                    Text("Selesaikan tiket ${pending.joinToString { it.ticket }} di Pesanan dahulu.")
+                    if (!s.has("Dapur") && !s.has("Antrean"))
+                        Text("Aktifkan kembali Dapur atau Antrean di Pengaturan.")
+                }
                 val canFinish =
+                    pending.isEmpty() &&
                     held == null &&
                         name in s.seated &&
                         (!current ||
@@ -148,7 +155,7 @@ fun TablesScreen(s: Store, vm: Register, checkout: () -> Unit) {
                                 s.draft.note.isBlank()))
                 TextButton({ finish = true }, enabled = canFinish) { Text("Selesai Meja") }
                 if (
-                    !canFinish &&
+                    !canFinish && pending.isEmpty() &&
                         current &&
                         held == null &&
                         s.draft.lines.isEmpty() &&

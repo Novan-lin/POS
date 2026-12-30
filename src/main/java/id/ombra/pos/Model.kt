@@ -237,11 +237,30 @@ data class Store(
                     }
             }
 
-    fun available(p: Item) =
-        p.active &&
-            p.unit.isEmpty() &&
-            p.parts.keys.all { item(it).active } &&
-            components(p)
+    fun saleIssue(p: Item, parts: List<Part> = components(p)): String? {
+        val today = LocalDate.now().toString()
+        val products = listOf(p) + p.parts.keys.map(::item) + parts.map { item(it.id) }
+        for (product in products) {
+            if (!product.active) return "${product.name} nonaktif"
+            if (product.expiry.isNotBlank() && product.expiry < today)
+                return "${product.name} kedaluwarsa"
+        }
+        return if (p.unit.isNotBlank()) "Bahan tidak dijual langsung" else null
+    }
+
+    private fun checkLine(line: Line) {
+        val p = item(line.id)
+        val issue = saleIssue(p, line.parts)
+        require(issue == null) { issue.orEmpty() }
+        require(components(p).map { it.id to it.qty } == line.parts.map { it.id to it.qty }) {
+            "Komposisi ${p.name} berubah. Hapus lalu tambahkan ulang."
+        }
+    }
+
+    fun available(p: Item): Boolean {
+        val parts = components(p)
+        return saleIssue(p, parts) == null &&
+            parts
                 .groupBy { it.id }
                 .all { (key, parts) ->
                     val product = item(key)
@@ -250,6 +269,7 @@ data class Store(
                             product.stock - reserved(key, draft.id) - (draft.needs[key] ?: 0) >=
                                 parts.sumOf { it.qty.toLong() })
                 }
+    }
 
     fun put(p: Item, reason: String = "Edit produk"): Store {
         require(
@@ -305,7 +325,7 @@ data class Store(
         require(items.any { it.id == p.id && it.copy(stock = p.stock) == p }) {
             "Produk berubah. Pilih ulang produk"
         }
-        require(available(p)) { "Stok ${p.name} tidak cukup" }
+        require(available(p)) { saleIssue(p) ?: "Stok ${p.name} tidak cukup" }
         val line =
             Line(
                 p.id,
@@ -322,6 +342,7 @@ data class Store(
 
     fun quantity(index: Int, delta: Int): Store {
         val lines = draft.lines.toMutableList()
+        if (delta > 0) checkLine(lines[index])
         val qty = lines[index].qty + delta
         if (qty == 0) lines.removeAt(index) else lines[index] = lines[index].copy(qty = qty)
         return update(lines)
@@ -335,7 +356,7 @@ data class Store(
                 service = service(draft.takeaway),
                 fixed = if (lines.isEmpty()) 0L else draft.fixed,
                 rate = if (lines.isEmpty()) 0 else draft.rate,
-            )
+            ).reprice()
         checkStock(bill)
         return copy(draft = bill)
     }
@@ -356,13 +377,19 @@ data class Store(
         }
     }
 
+    fun checkOrder() {
+        require(draft.fixed <= draft.fixedLimit) { "Diskon melebihi sisa belanja. Atur ulang diskon." }
+        draft.lines.forEach(::checkLine)
+        checkCustomer(draft)
+        checkStock(draft)
+    }
+
     fun saveBill(): Store {
         require(has("Open Bill")) { "Open Bill sedang nonaktif" }
         require((draft.customer.isNotBlank() || draft.table.isNotEmpty()) && draft.lines.isNotEmpty()) {
             "Pilih meja atau isi nama pelanggan, lalu tambahkan produk"
         }
-        checkCustomer(draft)
-        checkStock(draft)
+        checkOrder()
         return copy(
             seated = seat(draft),
             open = listOf(numbered(draft)) + open.filterNot { it.id == draft.id },
@@ -380,12 +407,26 @@ data class Store(
         )
     }
 
-    fun pay(id: String, method: String, cash: Long, who: String = "Owner", saldo: Long = 0, saveChange: Long = 0): Store {
+    fun pay(
+        id: String,
+        method: String,
+        cash: Long,
+        who: String = "Owner",
+        saldo: Long = 0,
+        saveChange: Long = 0,
+        ownerPin: String = "",
+        freeReason: String = "",
+    ): Store {
         require(draft.id == id && draft.lines.isNotEmpty() && history.none { it.id == id }) {
             "Periksa riwayat transaksi"
         }
-        checkCustomer(draft)
-        checkStock(draft)
+        checkOrder()
+        val approver = if (draft.manualFreeSale) {
+            val owner = staff.singleOrNull { it.role == "Owner" && it.enabled }
+            require(owner != null) { "Daftarkan Owner sebelum memberi diskon penuh" }
+            require(freeReason.isNotBlank() && owner.matches(ownerPin)) { "Periksa PIN Owner dan alasan" }
+            owner.name
+        } else null
         val shift = shiftId()
         val debt = method == "Kasbon"
         require(saldo in 0..draft.total && saveChange in 0..999999999999L && cash >= 0) { "Periksa nominal" }
@@ -459,12 +500,17 @@ data class Store(
             if (p.stock != null)
                 result = result.put(p.copy(stock = p.stock - qty), "Jual #${bill.number}")
         }
-        return result
+        return if (approver == null) result else result.log(
+            who, "Diskon penuh #${bill.number} · ${money(bill.discount)} · disetujui $approver · ${freeReason.trim()}"
+        )
     }
 
     fun refund(id: String, reason: String, returns: Set<String>, who: String = "Owner"): Store {
         val bill = history.first { it.id == id }
         require(bill.paid.isNotEmpty() && bill.reversed.isEmpty() && reason.isNotBlank())
+        require(refundPointShortage(bill) == 0L) {
+            "Poin sudah dipakai. Lepas poin di Open Bill atau selesaikan pembalikan penukaran dahulu."
+        }
         require(returns.all { it in bill.needs })
         val reversed =
             bill.copy(

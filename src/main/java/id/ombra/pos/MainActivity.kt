@@ -539,7 +539,7 @@ fun ColumnScope.Catalog(s: Store, vm: Register, manage: () -> Unit) {
                         Modifier.background(mint, round).padding(6.dp),
                         tint = green,
                     )
-                else Text("Habis", color = muted, fontSize = 13.sp)
+                else Text(s.saleIssue(p) ?: "Habis", Modifier.weight(1f), color = muted, fontSize = 13.sp)
             }
             HorizontalDivider()
         }

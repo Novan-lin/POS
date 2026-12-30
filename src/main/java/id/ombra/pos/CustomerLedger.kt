@@ -49,7 +49,7 @@ fun Store.putClient(c: Customer): Store {
             customer = saved.name,
             loyalty = if (saved.member && has("Membership")) rules.member else 0,
             used = if (saved.member && has("Membership")) b.used else 0,
-        )
+        ).reprice()
     }
     return copy(
         customers = list,
@@ -71,7 +71,7 @@ fun Store.selectClient(c: Customer?): Store {
                 client = selected?.id.orEmpty(),
                 used = 0,
                 loyalty = if (has("Membership") && selected?.member == true) rules.member else 0,
-            )
+            ).reprice()
     )
 }
 
@@ -127,4 +127,9 @@ fun Store.saveCustomer(
         actor,
         "$event · ${c.name.trim()}",
     )
+}
+
+fun Store.refundPointShortage(b: Bill): Long {
+    if (b.balance > 0 || b.client.isBlank() || b.earned <= b.used) return 0
+    return (b.earned - b.used - availablePoints(b.client, "")).coerceAtLeast(0L)
 }

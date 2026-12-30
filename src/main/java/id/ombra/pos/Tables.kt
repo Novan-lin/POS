@@ -101,7 +101,15 @@ fun Store.moveTable(from: String, to: String): Store {
     )
 }
 
+fun Store.pendingTickets(name: String): List<Bill> {
+    val visit = seated[name] ?: return emptyList()
+    return history.filter {
+        it.visit == visit && it.tracked && it.reversed.isBlank() && it.stage != "Selesai"
+    }
+}
+
 fun Store.finishTable(name: String): Store {
+    require(pendingTickets(name).isEmpty()) { "Selesaikan tiket aktif di menu Pesanan dahulu" }
     require(name in seated) { "Meja tidak aktif" }
     require(open.none { it.table == name }) { "Lunasi atau batalkan Open Bill dahulu" }
     require(

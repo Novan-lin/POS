@@ -53,7 +53,11 @@ class TablesTest {
         assertThrows(IllegalArgumentException::class.java) { next.finishTable("01") }
         val second = next.pay(next.draft.id, "QRIS", 20000)
         assertTrue(second.inUse("01"))
-        val clear = second.finishTable("01")
+        var served = second
+        for (order in second.history) repeat(3) {
+            served = served.advanceKitchen(served.history.first { it.id == order.id })
+        }
+        val clear = served.finishTable("01")
         assertFalse(clear.inUse("01"))
         assertNotEquals(next.draft.visit, clear.chooseTable("01").draft.visit)
         assertEquals(18, clear.item(coffee.id).stock)

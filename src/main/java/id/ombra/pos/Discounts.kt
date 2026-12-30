@@ -36,7 +36,7 @@ fun Store.deleteDiscount(id: String, owner: Boolean): Store {
 
 fun Store.applyDiscount(rate: Int, fixed: Long): Store {
     require(has("Diskon") && draft.lines.isNotEmpty()) { "Diskon nonaktif atau keranjang kosong" }
-    require(rate in 0..100 && fixed in 0..draft.subtotal && (rate == 0 || fixed == 0L)) { "Periksa nilai diskon" }
+    require(rate in 0..100 && fixed in 0..draft.fixedLimit && (rate == 0 || fixed == 0L)) { "Periksa nilai diskon" }
     return copy(draft=draft.copy(rate=rate, fixed=fixed, used=0L))
 }
 
@@ -46,4 +46,16 @@ fun Rules.withPercentages(dineText:String,takeText:String,memberText:String):Rul
  dine=if("Layanan" in features)rate(dineText)?:return null else dine,
  take=if("Layanan" in features)rate(takeText)?:return null else take,
  member=if("Membership" in features)rate(memberText)?:return null else member)
+}
+
+val Bill.fixedLimit: Long
+    get() = subtotal - subtotal * loyalty / 100
+
+val Bill.manualFreeSale: Boolean
+    get() = subtotal > 0 && discount == subtotal && (fixed > 0 || rate == 100)
+
+// Recalculate after quantity, bulk price or membership changes.
+fun Bill.reprice(): Bill {
+    val next = if (fixed > fixedLimit) copy(fixed = 0) else this
+    return if (next.base < 0) next.copy(used = 0) else next
 }

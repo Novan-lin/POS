@@ -150,6 +150,11 @@ class Register(app: Application) : AndroidViewModel(app) {
                 val next = change(previous)
                 withContext(Dispatchers.IO) { ledger.save(previous, next) }
                 data = next
+                if (previous.draft.id == next.draft.id && next.draft.lines.isNotEmpty() &&
+                    previous.draft.fixed > next.draft.fixedLimit && next.draft.fixed == 0L
+                ) {
+                    message = "Diskon nominal dihapus karena melebihi sisa belanja. Periksa kembali total."
+                }
                 done()
             }
         }

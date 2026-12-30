@@ -229,7 +229,7 @@ fun Products(s: Store, vm: Register) {
                     Field("Batas minimum", min, true) { min = it }
                 }
             }
-            if (s.has("Kedaluwarsa")) Field("Kedaluwarsa YYYY-MM-DD", expiry) { expiry = it }
+            if (s.has("Kedaluwarsa") || p.expiry.isNotBlank()) Field("Kedaluwarsa YYYY-MM-DD", expiry) { expiry = it }
             if (!raw && s.has("Barcode")) Field("Barcode", code) { code = it }
             if (!raw && s.has("Pajak")) Field("Pajak (%)", tax, true) { tax = it }
             if (!raw && s.has("Grosir")) {

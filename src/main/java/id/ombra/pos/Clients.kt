@@ -315,7 +315,7 @@ fun Discount(s: Store, vm: Register) {
                     OutlinedButton({
                         type = if (preset.rate > 0) "%" else "Rp"
                         value = if (preset.rate > 0) preset.rate.toString() else preset.fixed.toString()
-                    }, enabled = preset.fixed <= b.subtotal, shape = round) {
+                    }, enabled = preset.fixed <= b.fixedLimit, shape = round) {
                         Text("${preset.name} · ${preset.display()}")
                     }
                 }
@@ -330,7 +330,8 @@ fun Discount(s: Store, vm: Register) {
                     "Member ${b.loyalty}%. Tarif terbesar berlaku. Nominal tetap ditambah diskon member."
                 )
             val n = value.toLongOrNull() ?: 0L
-            Action("Terapkan", n <= if (type == "%") 100L else b.subtotal) {
+            if (type == "Rp" && n > b.fixedLimit) Text("Batas diskon nominal ${money(b.fixedLimit)}")
+            Action("Terapkan", n <= if (type == "%") 100L else b.fixedLimit) {
                 vm.edit({ show = false }) { current ->
                     require(current.draft == b) { "Pesanan berubah. Periksa diskon ulang." }
                     current.applyDiscount(if (type == "%") n.toInt() else 0, if (type == "Rp") n else 0L)

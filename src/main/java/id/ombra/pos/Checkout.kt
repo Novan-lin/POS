@@ -29,6 +29,9 @@ fun ColumnScope.Cart(s: Store, vm: Register, pay: () -> Unit) {
                     vm.edit { it.switchType(mode=="Takeaway") }
                 }
             if (!b.takeaway) TablePicker(s, vm)
+            else s.open.find { it.id == b.id && it.table.isNotEmpty() }?.let {
+                Text("Meja ${it.table} tetap terisi. Setelah menyimpan atau membayar, pilih Selesai Meja saat tamu pergi.", color = muted)
+            }
         }
         if (b.lines.isEmpty())
             item {
@@ -62,6 +65,10 @@ fun ColumnScope.Cart(s: Store, vm: Register, pay: () -> Unit) {
         item {
             if (b.lines.isNotEmpty()) {
                 if (s.has("Diskon")) Discount(s, vm)
+                if (b.fixed > b.fixedLimit || (!s.has("Diskon") && (b.fixed > 0 || b.rate > 0)))
+                    TextButton({ vm.edit { it.copy(draft = it.draft.copy(fixed = 0, rate = 0, used = 0)) } }) {
+                        Text("Hapus diskon lama")
+                    }
                 if (b.total != b.subtotal || b.tax > 0 || b.serviceFee > 0)
                     b.breakdown().forEach { PairRow(it.first, money(it.second)) }
             }
@@ -94,7 +101,14 @@ fun ColumnScope.Cart(s: Store, vm: Register, pay: () -> Unit) {
             Action(
                 if (s.has("Shift") && s.activeShift == null) "Buka shift" else "Bayar",
                 b.lines.isNotEmpty(),
-                pay,
+                {
+                    try {
+                        s.checkOrder()
+                        pay()
+                    } catch (e: IllegalArgumentException) {
+                        vm.message = e.message ?: "Periksa pesanan"
+                    }
+                },
             )
         }
     }
@@ -227,9 +241,18 @@ fun Payment(s: Store, vm: Register, mode: String, select: (String) -> Unit) {
                 Toggle("Dana ${money(due)} sudah masuk",verified){verified=it}
             }
             else Text("Tagihan dibayar dari saldo titipan pelanggan.")
+            var ownerPin by remember(b, mode) { mutableStateOf("") }
+            var reason by remember(b, mode) { mutableStateOf("") }
+            if (b.manualFreeSale) {
+                if (s.staff.none { it.enabled && it.role == "Owner" })
+                    Text("Daftarkan Owner di Pegawai untuk menyetujui diskon penuh.")
+                else Text("Diskon penuh memerlukan persetujuan Owner.")
+                Field("Alasan diskon penuh", reason) { reason = it }
+                Field("PIN Owner", ownerPin, numeric = true, secret = true) { ownerPin = it }
+            }
             Action(
                 if (mode == "Cash") "Selesaikan Pembayaran" else "Transaksi Selesai",
-                validSaldo && when (mode) {
+                validSaldo && (!b.manualFreeSale || (reason.isNotBlank() && ownerPin.length >= 6)) && when (mode) {
                     "Saldo" -> due == 0L && saldo > 0L
                     "QRIS" -> verified && (due > 0L || saldo == 0L)
                     "Kasbon" -> saldo == 0L && cash < b.total
@@ -241,7 +264,20 @@ fun Payment(s: Store, vm: Register, mode: String, select: (String) -> Unit) {
                     select("")
                 }) {
                     require(it.draft == b) { "Pesanan berubah, periksa ulang" }
-                    it.pay(b.id, mode, when(mode) { "QRIS" -> due; "Saldo" -> 0L; else -> cash }, vm.actor, saldo, if (mode == "Cash") saved else 0L)
+                    it.pay(
+                        b.id,
+                        mode,
+                        when (mode) {
+                            "QRIS" -> due
+                            "Saldo" -> 0L
+                            else -> cash
+                        },
+                        vm.actor,
+                        saldo,
+                        if (mode == "Cash") saved else 0L,
+                        ownerPin,
+                        reason,
+                    )
                         .log(vm.actor, "$mode #${b.number}")
                 }
             }
@@ -355,7 +391,10 @@ fun Orders(s: Store, vm: Register, open: Boolean, resume: () -> Unit) {
                     var reason by remember { mutableStateOf("") }
                     var returned by remember { mutableStateOf(setOf<String>()) }
                     Field("Alasan", reason) { reason = it }
-                    if (!open) {
+                    val shortage = if (open) 0L else s.refundPointShortage(b)
+                    if (shortage > 0) {
+                        Text("Refund tertunda. Kurang $shortage poin. Lepas poin di Open Bill atau periksa transaksi penukaran sebelum mengembalikan dana.", color = MaterialTheme.colorScheme.error)
+                    } else if (!open) {
                         Text("Kembalikan dana Cash/QRIS secara terpisah. Pilih barang yang kembali ke stok.")
                         if (b.saldoUsed > 0) PairRow("Otomatis kembali ke saldo", money(b.saldoUsed))
                         b.collections.filter { it.method != "Saldo" }.groupBy { it.method }.forEach { (method, payments) ->
@@ -374,7 +413,7 @@ fun Orders(s: Store, vm: Register, open: Boolean, resume: () -> Unit) {
                     }
                     Action(
                         "Konfirmasi · ${money(if(b.method=="Kasbon")b.total-b.balance else b.total)}",
-                        reason.isNotBlank(),
+                        reason.isNotBlank() && shortage == 0L,
                     ) {
                         vm.edit({ detail = null }) {
                             (if (open) it.cancel(b.id, reason)
