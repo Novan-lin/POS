@@ -113,3 +113,7 @@ Kolom rupiah menampilkan titik ribuan saat diketik. Contohnya, ketik **100000** 
 Di **Pesanan → Aktif**, tekan **Selesaikan semua (jumlah)** sekali untuk memindahkan seluruh antrean aktif outlet ini ke tab **Selesai**, termasuk pesanan di luar layar. Tombol langsung bekerja tanpa konfirmasi. Status pembayaran tetap dan Open Bill masih bisa ditagih. Gunakan tombol per pesanan jika hanya sebagian yang sudah selesai.
 
 [Unduh APK QA 1.4.2](releases/Ombra-POS-1.4.2-qa.apk) atau jalankan `releases\Install-QA.cmd` untuk memperbarui QA di LDPlayer.
+
+## Ombra POS QA 1.4.3 · Katalog kasir
+
+[APK QA 1.4.3](releases/Ombra-POS-1.4.3-qa.apk) menyembunyikan bahan baku dari kategori, pencarian, pemindaian barcode dan peringatan kedaluwarsa di layar Kasir. Kategori **Bahan baku** khusus untuk persediaan. Tempatkan barang yang dijual langsung di kategori penjualan. Produk dan Inventori tetap menyimpan bahan, stok, resep serta tanggal kedaluwarsa.

@@ -206,8 +206,17 @@ fun Store.expiryWarnings(day: java.time.LocalDate = java.time.LocalDate.now()): 
     if (!has("Kedaluwarsa")) emptyList()
     else items.filter { it.active && it.expiry.isNotBlank() && it.expiry <= day.plusDays(7).toString() }.sortedBy { it.expiry }
 
+fun Store.inCatalog(item: Item): Boolean =
+    item.active && item.unit.isEmpty() && !item.group.trim().equals("Bahan baku", ignoreCase = true) &&
+        (item.parts.isEmpty() || has("Paket"))
+
+fun Store.catalogCategories(): List<String> {
+    val groups = items.filter(::inCatalog).mapTo(linkedSetOf()) { it.group }
+    return (listOf("Semua") + shop.groups.filter { it in groups } + groups).distinct()
+}
+
 fun Store.scanProduct(code: String): Item? = if (!has("Barcode") || code.isBlank()) null
-    else items.firstOrNull { it.barcode == code.trim() && it.active && it.unit.isEmpty() && (has("Paket") || it.parts.isEmpty()) }
+    else items.firstOrNull { it.barcode == code.trim() && inCatalog(it) }
 
 fun Store.attendance(actor: String, previous: LogEntry?): Store {
     require(has("Absensi") && staff.any { it.name == actor && it.enabled }) { "Absensi tidak tersedia" }

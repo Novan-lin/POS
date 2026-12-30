@@ -343,7 +343,9 @@ fun App(vm: Register) {
                     tabletLayout(maxWidth.value.toInt(), LocalDensity.current.fontScale, collapsed)
                 val wide = layout.dual
                 val fullNav = layout.labels
-                val expiring = s.expiryWarnings().size
+                val warnings = s.expiryWarnings()
+                val expiring = warnings.size
+                val expiringProducts = warnings.count(s::inCatalog)
                 var opening by remember { mutableStateOf(false) }
                 fun checkout() {
                     if (s.has("Shift") && s.activeShift == null) opening = true
@@ -534,7 +536,7 @@ fun App(vm: Register) {
                             ) {
                                 Text("Buka shift")
                             }
-                        if (screen == 0 && vm.manager && expiring > 0)
+                        if (screen == 0 && vm.manager && expiringProducts > 0)
                             Surface(
                                 color = MaterialTheme.colorScheme.errorContainer,
                                 shape = round,
@@ -544,7 +546,7 @@ fun App(vm: Register) {
                                     verticalAlignment = Alignment.CenterVertically,
                                 ) {
                                     Text(
-                                        "$expiring produk / bahan mendekati atau melewati kedaluwarsa",
+                                        "$expiringProducts produk mendekati atau melewati kedaluwarsa",
                                         Modifier.weight(1f),
                                         color = MaterialTheme.colorScheme.onErrorContainer,
                                     )
@@ -630,7 +632,9 @@ fun App(vm: Register) {
 @Composable
 fun ColumnScope.Catalog(s: Store, vm: Register, manage: () -> Unit) {
     var query by rememberSaveable { mutableStateOf("") }
-    var group by rememberSaveable { mutableStateOf("Semua") }
+    val categories = remember(s.items, s.shop.groups, s.rules.features) { s.catalogCategories() }
+    var selected by rememberSaveable { mutableStateOf("Semua") }
+    val group = selected.takeIf { it in categories } ?: "Semua"
     val barcode = s.has("Barcode")
     var showHelp by rememberSaveable { mutableStateOf(false) }
     Field(
@@ -647,13 +651,10 @@ fun ColumnScope.Catalog(s: Store, vm: Register, manage: () -> Unit) {
         Action("Mengerti") { showHelp = false }
     }
     val scanned = s.scanProduct(query)
-    val categories = (listOf("Semua") + s.shop.groups).distinct()
-    CategoryBar(categories, group) { group = it }
+    CategoryBar(categories, group) { selected = it }
     val found = if (scanned != null) listOf(scanned) else
         s.items.filter {
-            it.active &&
-                it.unit.isEmpty() &&
-                (s.has("Paket") || it.parts.isEmpty()) &&
+            s.inCatalog(it) &&
                 (group == "Semua" || it.group == group) &&
                 it.name.contains(query, true)
         }
@@ -662,14 +663,14 @@ fun ColumnScope.Catalog(s: Store, vm: Register, manage: () -> Unit) {
     LazyColumn(Modifier.weight(1f), state = scroll) {
         if (found.isEmpty())
             item {
-                if (vm.manager && s.items.none { it.active && it.unit.isEmpty() })
+                if (vm.manager && s.items.none(s::inCatalog))
                     Action("Tambah produk", onClick = manage)
                 else
                     Column {
                         Text(if (barcode && query.isNotBlank()) "Produk tidak ditemukan. Periksa nama atau kode lengkap." else "Produk tidak ditemukan", color = muted)
                         TextButton({
                             query = ""
-                            group = "Semua"
+                            selected = "Semua"
                         }) {
                             Text("Reset filter")
                         }
