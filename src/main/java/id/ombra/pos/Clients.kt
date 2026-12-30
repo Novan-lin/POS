@@ -392,21 +392,32 @@ fun Discount(s: Store, vm: Register) {
 @Composable
 fun Kitchen(s: Store, vm: Register) {
     var done by remember { mutableStateOf(false) }
-    val orders =
-        (s.open + s.history)
-            .filter {
-                it.reversed == "" &&
-                    (it.stage == "Selesai") == done &&
-                    (it.tracked || it.paid.isEmpty())
-            }
-            .sortedBy { it.opened }
+    val orders = s.kitchenOrders(done)
+    var completed by remember { mutableIntStateOf(0) }
+    Options(listOf("Aktif", "Selesai"), if (done) "Selesai" else "Aktif") {
+        done = it == "Selesai"
+        completed = 0
+    }
+    if (!done && orders.isNotEmpty()) {
+        Button(
+            onClick = {
+                vm.edit({ completed = orders.size }) { it.completeKitchen(orders) }
+            },
+            modifier = Modifier.heightIn(min = 48.dp),
+            shape = round,
+        ) { Text("Selesaikan semua (${orders.size})") }
+    }
     LazyColumn(verticalArrangement = gap) {
-        item {
-            Options(listOf("Aktif", "Selesai"), if (done) "Selesai" else "Aktif") {
-                done = it == "Selesai"
-            }
+        if (orders.isEmpty()) item {
+            Text(
+                when {
+                    done -> "Belum ada pesanan selesai"
+                    completed > 0 -> "$completed pesanan selesai. Status pembayaran tetap."
+                    else -> "Tidak ada pesanan aktif"
+                },
+                color = muted,
+            )
         }
-        if (orders.isEmpty()) item { Text("Belum ada pesanan", color = muted) }
         items(orders) { original ->
             val b = s.location(original)
             PairRow("${b.ticket} · ${b.atTable()}", b.stage)

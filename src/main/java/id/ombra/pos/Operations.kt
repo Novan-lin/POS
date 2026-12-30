@@ -231,3 +231,19 @@ fun Store.advanceKitchen(expected: Bill): Store {
     fun update(b: Bill) = if (b.id == expected.id) b.copy(stage=next) else b
     return copy(open=open.map(::update), history=history.map(::update), draft=update(draft))
 }
+
+fun Store.kitchenOrders(done: Boolean): List<Bill> =
+    (open + history).filter {
+        it.reversed.isEmpty() && (it.stage == "Selesai") == done &&
+            (it.tracked || it.paid.isEmpty())
+    }.sortedBy { it.opened }
+
+fun Store.completeKitchen(expected: List<Bill>): Store {
+    require(has("Dapur") || has("Antrean")) { "Pesanan sedang nonaktif" }
+    require(expected.isNotEmpty() && kitchenOrders(false) == expected) {
+        "Daftar pesanan berubah. Periksa kembali pesanan aktif."
+    }
+    val ids = expected.mapTo(mutableSetOf()) { it.id }
+    fun finish(b: Bill) = if (b.id in ids) b.copy(stage = "Selesai") else b
+    return copy(open = open.map(::finish), history = history.map(::finish), draft = finish(draft))
+}

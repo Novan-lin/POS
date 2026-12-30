@@ -107,3 +107,9 @@ Ketuk ikon kalender atau area tanggal untuk memilih hari di Riwayat, Pengeluaran
 Kolom rupiah menampilkan titik ribuan saat diketik. Contohnya, ketik **100000** untuk melihat **100.000**. PIN, barcode, nomor telepon, jumlah barang, dan persentase tetap seperti yang diketik.
 
 **Barcode** cocok untuk barang kemasan. Di Produk, simpan kode unik yang tertera pada kemasan. Di Kasir, ketuk pencarian lalu gunakan pemindai mode keyboard atau ketik kode lengkap. Hasil yang cocok muncul meski kategori lain sedang aktif. Periksa nama dan harga lalu ketuk baris produk. Pencarian otomatis bersih setelah produk masuk. Ikon informasi di kolom pencarian kosong membuka petunjuk saat fitur Barcode aktif. Kamera belum didukung.
+
+## Ombra POS QA 1.4.2 · Pesanan
+
+Di **Pesanan → Aktif**, tekan **Selesaikan semua (jumlah)** sekali untuk memindahkan seluruh antrean aktif outlet ini ke tab **Selesai**, termasuk pesanan di luar layar. Tombol langsung bekerja tanpa konfirmasi. Status pembayaran tetap dan Open Bill masih bisa ditagih. Gunakan tombol per pesanan jika hanya sebagian yang sudah selesai.
+
+[Unduh APK QA 1.4.2](releases/Ombra-POS-1.4.2-qa.apk) atau jalankan `releases\Install-QA.cmd` untuk memperbarui QA di LDPlayer.
