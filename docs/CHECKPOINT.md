@@ -1,8 +1,11 @@
-# Checkpoint
-- Kandidat 2.0.0 QA versionCode 12. Baseline 1.4.3 `448b4f327477189dc6790147a0af243201b7da2d`. Commit sebelumnya `f7900b46558a4bb25c023d7ceadd5f1850a141db`.
-- Fitur 10B/C selesai development: mixed, modifier, split/merge, favorit/terlaris, konversi/waste/opname/HPP. Audit keamanan dan undo/resep split, laporan laba, onboarding, panduan dan UAT. Simulasi hari kafe konsisten.
-- 88/88 unit, lint 0 error/9 warning, assembleQa dan assembleRelease berhasil (release unsigned). 10/11 Robolectric awal lulus (7 render, Room legacy/recovery, sesi, performance); native PDF gagal di platform uji, pagination murni lulus. Pengujian fisik masih tertunda.
-- Benchmark Room 1k/5k/10k terukur, pay+persist 44/61/158 ms, report 90/121/212 ms. Screenshot diperiksa.
-- Langkah berikut: background report agar UI tidak membeku; uji sqlite page limit full, capability probe native PDF dan ulang suite akhir; verifikasi paket/sha, update Install-QA.cmd, kirim APK QA, push checkpoint.
-- Tidak ada signing produksi/perangkat fisik, sertifikat QA 1.4.3 berbeda. Jangan uninstall atau push main. Setelah pekerjaan dev tuntas, READY FOR FINAL VERIFICATION; UAT klien belum diberikan.
-- Progres 7/14 subfase dev terverifikasi (50%); sisanya finalisasi atau fisik.
+# Checkpoint akhir development
+
+**READY FOR FINAL VERIFICATION** `2.0.0-qa`, versionCode 12, 31 Desember 2026 WIB.
+
+- Fase 10–11: implementasi dev tersedia, 9/14 subfase terverifikasi penuh; 5 menunggu final verification perangkat/native PDF/signing/UAT. Tidak ada bug kritis/tinggi yang diketahui belum ditangani di scope development; lihat BUG_TRACKER untuk keterbatasan nyata.
+- Commit kandidat besar sebelumnya yang terverifikasi: `75fdc7490a72d7ea88a44ade03594252d11a41ef`; pembaruan akhir mencakup worker laporan, snapshot ekspor, validasi data tambahan, pengujian SQLite full/rollback, render, benchmark, dokumen dan installer.
+- Hasil: unit 88/88 lulus; 11/12 Robolectric lulus, 1 skip karena native PdfDocument tidak tersedia di simulator (layout PDF unit lulus). Total 99 lulus, 0 gagal, 1 skip. QA build dan lint 0 error/9 warning; release unsigned build berhasil. Fixture Room lama, restart, recovery, fault injection storage-limit, simulasi satu hari dan 1k/5k/10k transaksi berhasil.
+- APK QA terbaru: Ombra-POS-2.0.0-qa.apk (id.ombra.pos.qa), SHA-256 `cc4c5c75167130c481c9c4be4e527d7835fb86f69265863514b15b4945ca3c0d`. Ukuran 10.668.711 bytes. Signature debug baru berbeda dari QA 1.4.3. APK diberikan terpisah melalui chat; Install-QA.cmd dan manifest QA-2.0.0.txt di releases.
+- File hasil: docs/ROADMAP, PROGRESS, BUG_TRACKER, TEST_REPORT, FEATURE_MATRIX, CHANGELOG, PERFORMANCE(.csv/-RECHECK.csv), PANDUAN, DEVICE_CHECKLIST, UAT. Main produksi tidak berubah. Tidak ada signing key/kredensial disimpan ke repo.
+- Langkah berikutnya (memerlukan perangkat/klien): backup QA lama dan gunakan instance LDPlayer terpisah bila signature berbeda; jalankan DEVICE_CHECKLIST dan UAT menggunakan data dummy; cek native PDF/printer 58–80 mm/scanner/keyboard/restart/storage pada target. Uji upgrade produksi asli dari 1.2.1 dengan data dummy dan signing certificate sama, versionCode 12, jangan uninstall. Peroleh UAT klien lalu sign release dengan kunci produksi asli di lingkungan yang memiliki kunci (jangan bagikan rahasia melalui chat/repo). Push ke main hanya jika pemilik memberi persetujuan.
+- Kendala: ADB tidak menemukan perangkat, KVM dan komputer lokal tidak tersedia; signing asli belum tersedia; UAT klien belum diberikan. Jangan nyatakan PRODUCTION READY sebelum semua terpenuhi.

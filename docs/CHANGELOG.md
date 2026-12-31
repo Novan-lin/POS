@@ -25,3 +25,10 @@
 - Layout PDF dipisah untuk menguji pagination tanpa canvas Android.
 - Dashboard indikator kinerja dan kewajiban ditata ulang.
 - Build QA dan release unsigned tersedia untuk verifikasi; bukan distribusi produksi.
+
+## 2.0.0 QA · kandidat verifikasi akhir
+- Laporan dihitung di background, loading/eror dapat dicoba ulang, ekspor memakai snapshot periode dan sesi.
+- Validasi cadangan tambahan mencakup total settlement, jumlah komponen, cash change, shift, membership split.
+- Uji Room batas SQLite dan rollback lulus, dua pengukuran performa 1k/5k/10k, 7 render final.
+- APK QA diverifikasi SHA256/sertifikat/zipalign, Install-QA.cmd memeriksa hash dan berhenti aman saat gagal.
+- Release unsigned build terverifikasi, bukan APK produksi. Native PDF dan perangkat fisik/signing asli/UAT masih pending.

@@ -37,3 +37,11 @@ Subfase selesai terverifikasi development: 3/14 (21%); fisik, signing dan UAT bu
 - [~] Pindahkan hitung laporan 212 ms (10k data) ke background; rerun semua tes. Uji sqlite full dan kandidat final.
 - [?] Verifikasi printer/scanner/tablet target, upgrade signing asli, persetujuan klien.
 7/14 subfase development terverifikasi penuh pada checkpoint ini; sisanya perlu hasil akhir atau perangkat.
+
+## Penutupan development yang dapat dilakukan
+- [x] 88 unit dan 11 Robolectric lulus, 0 gagal. 1 skip native PDF karena API simulasi tidak tersedia; unit layout PDF lulus.
+- [x] Fixture Room legacy/restart, recovery salah sandi/rusak, atomic rollback dan batas halaman SQLite (fault injection) lulus.
+- [x] Render 7 konfigurasi dan review visual, hitung laporan di background, ekspor snapshot.
+- [x] QA 2.0.0-qa versionCode 12, lint nol error, build release unsigned, verifikasi signature QA/sha/zipalign. Installer QA dengan cap hash. Panduan, matrix, bug tracker, performance, checklist fisik, UAT tersedia.
+- [?] Device nyata, native PDF, printer/scanner, upgrade signing asli, UAT klien dan approval rilis tetap diperlukan.
+Status **READY FOR FINAL VERIFICATION**. 9/14 subfase terverifikasi penuh; 5 memiliki verifikasi akhir fisik/signing/UAT. Seluruh pekerjaan pengembangan yang tersedia pada lingkungan ini sudah ditangani. Main 1.2.1 tetap tidak diubah.

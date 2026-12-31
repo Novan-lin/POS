@@ -40,6 +40,10 @@ fun Store.putClient(c: Customer): Store {
     require(error == null) { error.orEmpty() }
     val saved = c.copy(name = c.name.trim(), phone = phoneKey(c.phone))
     val existing = customers.find { it.id == c.id }
+    require(existing?.member != true || saved.member ||
+        open.none { it.splitPricing != null && it.client == saved.id && it.used > 0L }) {
+        "Selesaikan atau batalkan tagihan split yang memakai poin sebelum menonaktifkan member."
+    }
     val list =
         if (existing == null) customers + saved
         else customers.map { if (it.id == c.id) saved else it }

@@ -1,0 +1,13 @@
+Ombra-POS-2.0.0-qa.apk
+applicationId: id.ombra.pos.qa
+versionName: 2.0.0-qa
+versionCode: 12
+minSdk: 26
+size_bytes: 10668711
+sha256: cc4c5c75167130c481c9c4be4e527d7835fb86f69265863514b15b4945ca3c0d
+signer_certificate_sha256: 178b96ed10960acccc6211981706ae339a7a9d97b5441db39aad538de8708760
+apksigner/zipalign: verified
+
+APK QA hasil build diberikan terpisah melalui chat; letakkan bersama Install-QA.cmd di folder releases.
+Sertifikat APK QA 1.4.3 berbeda. Jangan uninstall aplikasi apa pun; backup data QA, gunakan instance LDPlayer baru jika update ditolak.
+APK ini bukan rilis produksi. Release produksi build unsigned, signing asli dan uji penerimaan masih diperlukan.

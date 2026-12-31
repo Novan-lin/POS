@@ -119,7 +119,10 @@ Di **Pesanan → Aktif**, tekan **Selesaikan semua (jumlah)** sekali untuk memin
 [APK QA 1.4.3](releases/Ombra-POS-1.4.3-qa.apk) menyembunyikan bahan baku dari kategori, pencarian, pemindaian barcode dan peringatan kedaluwarsa di layar Kasir. Kategori **Bahan baku** khusus untuk persediaan. Tempatkan barang yang dijual langsung di kategori penjualan. Produk dan Inventori tetap menyimpan bahan, stok, resep serta tanggal kedaluwarsa.
 
 ## Pengembangan Fase 10–11 menuju v2.0
-Sumber saat ini pada branch pengembangan (1.5.0 QA, versionCode 11). Lihat [roadmap](docs/ROADMAP.md), [checkpoint](docs/CHECKPOINT.md), [hasil tes](docs/TEST_REPORT.md) dan [panduan pengguna](docs/PANDUAN.md).
+Sumber saat ini pada branch pengembangan (2.0.0 QA, versionCode 12). Lihat [roadmap](docs/ROADMAP.md), [checkpoint](docs/CHECKPOINT.md), [hasil tes](docs/TEST_REPORT.md) dan [panduan pengguna](docs/PANDUAN.md).
 - Cash + QRIS, split bill, merge meja unpaid, pilihan produk dengan harga/bahan tambahan, favorit/terlaris, konversi stok, kapasitas/HPP, laporan, sesi pegawai dan onboarding owner.
 - Jalankan pengujian dev dengan testQaUnitTest assembleQa lintQa. Untuk render dan integrasi tambahan gunakan -PtabletPreview testQaUnitTest; pengujian perangkat fisik dan UAT mengikuti [checklist perangkat](docs/DEVICE_CHECKLIST.md) dan [UAT](docs/UAT.md).
-- APK build cloud 1.5.0 memakai signing debug berbeda dari APK QA 1.4.3. Jangan hapus aplikasi bila signature mismatch; gunakan instance uji lain dan backup terenkripsi. Main produksi dan signing asli tidak diubah.
+- APK build cloud 2.0.0 QA memakai signing debug berbeda dari APK QA 1.4.3. Jangan hapus aplikasi bila signature mismatch; gunakan instance uji lain dan backup terenkripsi. Main produksi dan signing asli tidak diubah.
+
+### 2.0.0 QA · pemasangan
+APK QA terbaru bernama Ombra-POS-2.0.0-qa.apk diberikan melalui chat. Salin ke folder releases bersama Install-QA.cmd. Skrip memverifikasi SHA-256 sebelum memasang ke emulator-5554; detail build ada di [QA-2.0.0.txt](releases/QA-2.0.0.txt). Jika sertifikat berbeda, berhenti dan gunakan instance uji terpisah setelah backup. Release dengan package produksi berhasil dibangun unsigned untuk pemeriksaan konfigurasi, tetapi **bukan APK produksi siap instalasi**.

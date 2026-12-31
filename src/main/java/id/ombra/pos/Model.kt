@@ -634,7 +634,8 @@ data class Store(
             staff.map { it.name }.distinct().size == staff.size &&
                 staff.all { it.name.isNotBlank() && it.hash.size == 32 }
         )
-        require(shifts.count { it.close.isEmpty() } <= 1)
+        require(shifts.count { it.close.isEmpty() } <= 1 && shifts.map { it.id }.distinct().size == shifts.size)
+        require(shifts.all { it.id.isNotBlank() && it.initial >= 0L && (it.actual == null || it.actual >= 0L) })
         require(customers.map { it.id }.distinct().size == customers.size)
         validateWallet()
         require(rules.dine in 0..100 && rules.take in 0..100 && rules.member in 0..100)
@@ -659,14 +660,19 @@ data class Store(
                     bill.used >= 0 &&
                     bill.loyalty in 0..100
             )
-            require(bill.collections.all { it.amount > 0 && it.method in listOf("Cash", "QRIS", "Saldo") })
+            require(bill.total in 0..999999999999L)
+            require(bill.collections.all { it.amount in 1..999999999999L && it.method in listOf("Cash", "QRIS", "Saldo") })
+            require(bill.needs.values.all { it > 0 })
             require(bill.changeSaved >= 0 && bill.saldoUsed <= bill.total && ((bill.changeSaved == 0L && bill.saldoUsed == 0L) || bill.cashChange >= 0L))
             if (bill.collections.isNotEmpty()) {
                 require(bill.paid.isNotBlank()) { "Pembayaran pada tagihan belum lunas" }
                 val receivedTotal = bill.collections.sumOf { it.amount }
                 when (bill.method) {
                     "Kasbon" -> require(receivedTotal <= bill.total && bill.collections.none { it.method == "Saldo" })
-                    "Cash", "QRIS" -> require(receivedTotal == bill.total && bill.collections.all { it.method == bill.method || it.method == "Saldo" })
+                    "Cash", "QRIS" -> {
+                        require(receivedTotal == bill.total && bill.collections.all { it.method == bill.method || it.method == "Saldo" })
+                        if (bill.method == "Cash") require(bill.cashChange >= 0L)
+                    }
                     "Saldo" -> require(receivedTotal == bill.total && bill.collections.all { it.method == "Saldo" })
                     "Kombinasi" -> require(receivedTotal == bill.total)
                     else -> error("Metode pembayaran tidak valid")

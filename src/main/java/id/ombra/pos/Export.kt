@@ -31,17 +31,30 @@ fun Reports(s: Store, vm: Register, showBills: () -> Unit) {
     var end by rememberSaveable { mutableStateOf(today.toString()) }
     val valid =
         runCatching { !LocalDate.parse(start).isAfter(LocalDate.parse(end)) }.getOrDefault(false)
-    val book =
-        remember(s, start, end, vm.owner) {
-            val active = report(s, start, end)
-            if (vm.owner && s.inactiveOutlets.isNotEmpty())
-                active + ("Semua Outlet" to s.outletSummary(start, end))
-            else active
+    val owner = vm.owner
+    var retry by remember { mutableIntStateOf(0) }
+    var book by remember(s, start, end, owner, retry) { mutableStateOf<Map<String, Rows>?>(null) }
+    var reportError by remember(s, start, end, owner, retry) { mutableStateOf(false) }
+    LaunchedEffect(s, start, end, owner, retry) {
+        if (valid) {
+            try {
+                book = withContext(Dispatchers.Default) {
+                    val active = report(s, start, end)
+                    if (owner && s.inactiveOutlets.isNotEmpty())
+                        active + ("Semua Outlet" to s.outletSummary(start, end))
+                    else active
+                }
+            } catch (e: kotlinx.coroutines.CancellationException) { throw e }
+            catch (_: Exception) { reportError = true }
         }
+    }
+    val readyBook = book
     val reportName = s.outletDisplayName().replace(Regex("[^A-Za-z0-9_-]"), "-").take(70)
     val context = LocalContext.current
-    var requestSession by remember { mutableLongStateOf(vm.session) }
+    data class ExportRequest(val book: Map<String, Rows>, val name: String, val session: Long)
+    var pendingExport by remember { mutableStateOf<ExportRequest?>(null) }
     fun export(ext: String) {
+        val snapshot = readyBook ?: return
         val expected = vm.session
         vm.task {
             require(vm.manager && vm.session == expected) { "Sesi pegawai berubah" }
@@ -50,8 +63,8 @@ fun Reports(s: Store, vm: Register, showBills: () -> Unit) {
                     val folder = File(context.cacheDir, "reports").apply { mkdirs() }
                     File(folder, "$reportName-$start-$end.$ext").apply {
                         outputStream().use {
-                            if (ext == "pdf") pdf(book, s.outletDisplayName(), it)
-                            else excel(book, it)
+                            if (ext == "pdf") pdf(snapshot, s.outletDisplayName(), it)
+                            else excel(snapshot, it)
                         }
                     }
                 }
@@ -67,12 +80,14 @@ fun Reports(s: Store, vm: Register, showBills: () -> Unit) {
         }
     }
     fun saveReport(ext: String, uri: android.net.Uri?) {
+        val request = pendingExport
+        pendingExport = null
         if (uri == null) return
         vm.task {
-            require(vm.manager && vm.session == requestSession) { "Sesi pegawai berubah" }
+            require(request != null && vm.manager && vm.session == request.session) { "Periode atau sesi berubah. Ekspor ulang." }
             withContext(Dispatchers.IO) {
                 checkNotNull(context.contentResolver.openOutputStream(uri)).use {
-                    if (ext == "pdf") pdf(book, s.outletDisplayName(), it) else excel(book, it)
+                    if (ext == "pdf") pdf(request.book, request.name, it) else excel(request.book, it)
                 }
             }
             vm.message = "Laporan tersimpan"
@@ -155,7 +170,7 @@ fun Reports(s: Store, vm: Register, showBills: () -> Unit) {
         }
         Spacer(Modifier.weight(1f))
         Box {
-            Button({ exporting = true }, enabled = valid, shape = round) {
+            Button({ exporting = true }, enabled = valid && readyBook != null, shape = round) {
                 Text("Ekspor")
                 Icon(Icons.Default.ArrowDropDown, null)
             }
@@ -167,8 +182,11 @@ fun Reports(s: Store, vm: Register, showBills: () -> Unit) {
                         onClick = {
                             exporting = false
                             val name = "$reportName-$start-$end.$ext"
-                            requestSession = vm.session
-                            if (ext == "pdf") pdfFile.launch(name) else excelFile.launch(name)
+                            val snapshot = readyBook
+                            if (snapshot != null) {
+                                pendingExport = ExportRequest(snapshot, s.outletDisplayName(), vm.session)
+                                if (ext == "pdf") pdfFile.launch(name) else excelFile.launch(name)
+                            }
                         },
                     )
                     DropdownMenuItem(
@@ -195,8 +213,20 @@ fun Reports(s: Store, vm: Register, showBills: () -> Unit) {
         )
         return
     }
+    if (readyBook == null) {
+        if (reportError) {
+            Text("Laporan belum dapat dihitung. Periksa data atau pilih periode lain.", color = MaterialTheme.colorScheme.error)
+            TextButton({ retry++ }) { Text("Coba lagi") }
+        } else Row(Modifier.fillMaxWidth().padding(16.dp), horizontalArrangement = gap, verticalAlignment = Alignment.CenterVertically) {
+            CircularProgressIndicator(Modifier.size(24.dp))
+            Text("Menghitung laporan…", color = muted)
+        }
+        return
+    }
+    val reportBook = readyBook
+    if (tab !in tabs.indices) { LaunchedEffect(tabs) { tab = 0 }; return }
     val scroll = rememberLazyListState()
-    LaunchedEffect(tab, start, end, trend, group) { scroll.scrollToItem(0) }
+    LaunchedEffect(tab, start, end, trend, group, productView) { scroll.scrollToItem(0) }
     Row(
         Modifier.fillMaxWidth(),
         horizontalArrangement = gap,
@@ -224,10 +254,10 @@ fun Reports(s: Store, vm: Register, showBills: () -> Unit) {
             }
         else if (tab != 0) TextButton({ tab = 0 }) { Text("Ringkasan") }
     }
-    val summary = book.getValue("Ringkasan").associate { it[0] to it[1] }
-    val payments = book.getValue("Pembayaran")
-    val transactions = book.getValue("Transaksi")
-    val income = book.getValue("Laba Rugi")
+    val summary = reportBook.getValue("Ringkasan").associate { it[0] to it[1] }
+    val payments = reportBook.getValue("Pembayaran")
+    val transactions = reportBook.getValue("Transaksi")
+    val income = reportBook.getValue("Laba Rugi")
     val dateRange =
         if (start == end) dateLabel(start) else dateLabel(start) + " – " + dateLabel(end)
     val compact =
@@ -309,7 +339,7 @@ fun Reports(s: Store, vm: Register, showBills: () -> Unit) {
                         }
                 }
                 item {
-                    val indicators = book.getValue("Indikator")
+                    val indicators = reportBook.getValue("Indikator")
                     if (compact) Column(verticalArrangement = gap) {
                         ReportGroup("Kinerja usaha", indicators.take(5))
                         ReportGroup("Kewajiban dan aktivitas", indicators.drop(5))
@@ -348,21 +378,21 @@ fun Reports(s: Store, vm: Register, showBills: () -> Unit) {
                     Options(listOf("Detail Produk", "Terlaris", "Kurang laku"), productView) { productView = it }
                     Text("Bruto neto produk sebelum diskon, pajak dan layanan; unit neto sudah mengurangi refund.", color = muted)
                 }
-                records(book.getValue(productView), compact)
+                records(reportBook.getValue(productView), compact)
             }
             3 -> {
-                val costs = book.getValue("Pengeluaran")
+                val costs = reportBook.getValue("Pengeluaran")
                 item { ReportGroup("Pengeluaran", listOf(costs.last())) }
                 records(costs.dropLast(1), compact)
             }
             5 -> {
                 item {
-                    ReportGroup("Perbandingan periode", book.getValue("Perbandingan"))
-                    val busiest = book.getValue("Jam ramai").drop(1).firstOrNull()
+                    ReportGroup("Perbandingan periode", reportBook.getValue("Perbandingan"))
+                    val busiest = reportBook.getValue("Jam ramai").drop(1).firstOrNull()
                     if (busiest != null) PairRow("Jam tersibuk", "${busiest[0]} · ${busiest[1]} transaksi")
                     Options(listOf("Harian", "Bulanan", "Jam"), trend) { trend = it }
                 }
-                val rows = book.getValue(trend).drop(1)
+                val rows = reportBook.getValue(trend).drop(1)
                 val peak =
                     rows.maxOfOrNull { kotlin.math.abs(it.last() as Long) }?.coerceAtLeast(1L) ?: 1
                 if (rows.isEmpty()) item { Text("Belum ada penjualan") }
@@ -382,8 +412,8 @@ fun Reports(s: Store, vm: Register, showBills: () -> Unit) {
                     }
                 }
             }
-            6 -> records(book.getValue(group), compact)
-            7 -> records(book.getValue("Semua Outlet"), compact)
+            6 -> records(reportBook.getValue(group), compact)
+            7 -> records(reportBook.getValue("Semua Outlet"), compact)
             4 ->
                 item {
                     ReportGroup(

@@ -135,7 +135,7 @@ abstract class TabletRender {
                     }
                 }
             }
-            settle()
+            repeat(5) { settle(); Thread.sleep(50) }
             capture(activity.window.decorView, "report")
             activity.setContent { OmbraTheme { Payment(store, vm, "Kombinasi") {} } }
             settle()

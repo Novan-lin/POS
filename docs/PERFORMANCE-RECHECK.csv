@@ -1,0 +1,4 @@
+transaksi,load_ms,search_100_ms,pay_and_persist_ms,history_filter_100_ms,report_ms,xlsx_ms,pdf_layout_ms,backup_ms,restore_ms,db_bytes_including_wal,heap_used_bytes
+1000,185,14,70,27,152,54,65,996,1122,1758136,98945504
+5000,121,2,108,18,150,63,72,984,1406,8363800,191375336
+10000,196,1,169,35,190,54,211,1522,1254,16629120,532787416

@@ -17,3 +17,5 @@ Gunakan instance uji terisolasi dan backup luar perangkat. Jangan melakukan pemb
 | DEV-11 | UAT dengan klien | Hasil aktual, catatan, persetujuan pengguna |
 
 Tidak ada perangkat fisik atau signing key produksi di cloud. Render dan unit test bukan pengganti uji perangkat.
+
+Bukti dev baru: SQLite limit test lulus dengan write failure SQLiteFull dan transaksi rollback (Room dapat melaporkan rollback tambahan; data lama tetap utuh). Layout PDF lulus unit, namun native PdfDocument tidak didukung Robolectric, sehingga UAT-18 ekspor PDF aktual tetap perlu diuji pada Android.

@@ -1,38 +1,36 @@
-# Matriks audit fitur (baseline 1.4.3 QA)
-Pemeriksaan source awal 31 Desember 2026 (WIB). "Ada" berarti jalur source ditemukan, **bukan** lulus uji perangkat. Status verifikasi ditingkatkan hanya dengan bukti baru.
+# Matriks audit fitur Ombra POS 2.0 QA
 
-| Area | Klasifikasi awal | Bukti source / pekerjaan tersisa |
+Klasifikasi berdasarkan implementasi, kompilasi Android dan regresi nyata di TEST_REPORT. "Berfungsi penuh (dev)" berarti alur development yang dapat dijalankan telah lulus, **bukan** bukti UAT atau perangkat fisik.
+
+| Area | Klasifikasi akhir dev | Bukti / tindak lanjut |
 |---|---|---|
-| Kasir | Sebagian | MainActivity/Catalog, Checkout, Model.pay; Cash/QRIS/Saldo/Kasbon/Kombinasi. Kombinasi, favorit/terlaris, split, modifier dan regresi telah lulus; perlu uji runtime tablet. |
-| Open Bill | Ada belum terverifikasi ulang | Model.saveBill/cancel, reservasi, cek mutasi stale, UAT. |
-| Meja | Sebagian | Tables/TableUi: pilih/pindah/selesai; gabung sumber belum dibayar dan split beberapa tagihan per kunjungan; regresi lulus. |
-| Pesanan/dapur | Ada belum terverifikasi ulang | Operations.advanceKitchen/completeKitchen, Clients.Kitchen; 1.4.2 tombol selesai semua, tes status pembayaran. |
-| Riwayat | Ada belum terverifikasi ulang | Checkout detail/refund/print; uji tanggal, QRIS, kasbon dan refund campuran. |
-| Produk | Sebagian | Manage, Model, ImportCatalog; modifier suhu/gula/ukuran/topping konfigurabel, tambahan harga dan bahan, CSV kompatibel; tes lulus. |
-| Bundling | Ada belum terverifikasi ulang | Model.components, snapshots, tes stok bersama. |
-| Inventori | Sebagian | Manage.Inventory, Change, reserved; Masuk/Keluar/Rusak/Hitung fisik, peringatan stok/expiry; kapasitas dan HPP per porsi ditambahkan dan tes model lulus. |
-| Bahan/resep | Sebagian | Model.components menyimpan cost per komponen; unit g/ml/pcs dan konversi kg/L tepat; HPP bahan pilihan dan snapshot historis diuji. |
-| Pengeluaran | Ada belum terverifikasi ulang | Manage.Expenses, Report; pembelian stok dipisah dari biaya. |
-| Laporan | Sebagian | Reports dan Export: ringkasan, tren, jam, metode, produk, biaya, shift, outlet, PDF/XLSX; laba kotor/hasil operasional, produk kurang laku, perbandingan dan jam ramai ditambahkan; PDF native dan render menunggu. |
-| Pelanggan | Ada belum terverifikasi ulang | Clients, CustomerLedger; normalisasi telepon, daftar/import. |
-| Membership | Ada belum terverifikasi ulang | CustomerLedger; diskon dan registrasi; audit izin/penonaktifan. |
-| Poin | Ada belum terverifikasi ulang | Operations.points/collect; reservasi poin, refundPointShortage. |
-| Diskon | Ada belum terverifikasi ulang | Discounts, DiscountSettings; nominal/persen/preset, PIN Owner diskon penuh. |
-| Pajak | Ada belum terverifikasi ulang | Bill.tax; pembulatan, extreme values. |
-| Layanan | Ada belum terverifikasi ulang | Bill.serviceFee, Store.service; berdasarkan tipe order. |
-| Piutang/kasbon | Ada belum terverifikasi ulang | Model.pay, Operations.collect; DP/pelunasan; stale guard UI ada. |
-| Saldo titipan | Ada belum terverifikasi ulang | Wallet, Model, Clients; kas vs kewajiban, refund; audit settlement campuran dan restart. |
-| Shift | Ada belum terverifikasi ulang | Operations.expected, Team.Shifts; cek laci, kas, setoran, refund. |
-| Pegawai/absensi | Ada belum terverifikasi ulang | Operations.Staff/PIN/attendance, Team; uji otorisasi dan aktivitas. |
-| Hak akses | Sebagian | Register.owner/manager; Owner/Supervisor/Kasir dan layar terkunci; epoch sesi dan guard asinkron lulus Robolectric; onboarding Owner baru dan legacy safety lulus unit. |
-| Printer | [?] fisik | Settings.receiptText, PrintButton; cek perintah ESC/POS, permission, koneksi gagal, 58/80 mm. |
-| Backup/restore | Sebagian | Backup AES-GCM PBKDF2, Settings.BackupControls, DailyBackup; backup terenkripsi/restore salah sandi diuji unit; recovery AtomicFile dan uji Room lama sedang berjalan. |
-| Multi-outlet | Sebagian | OutletLedger/Outlets, StoreSections; isolasi lokal satu tablet; uji restart, backup semua outlet. |
-| Import/export | Ada belum terverifikasi ulang | Transfer, ImportCatalog, Reports.excel/pdf; katalog lengkap/templat; uji 2k baris, ekspor laporan. |
-| Barcode | [?] fisik | Operations.scanProduct, Catalog; mode keyboard, bahan disembunyikan; tanpa kamera. |
-| Pengaturan | Ada belum terverifikasi ulang | Settings, Team.Modules; toggle dan setup owner/printer/struk/outlet. |
+| Kasir | Berfungsi penuh (dev) | Cash/QRIS/kombinasi/saldo/kasbon; favorit, terlaris, varian, split, undo dan pencegahan duplikasi; MixedPayment, FavoriteRanking, Modifier, SplitBill, AuditFinal, CafeDay. |
+| Open Bill | Berfungsi penuh (dev) | Reservasi, simpan/edit/batal/bayar, nama ganda dan pemulihan; Store, PhaseSeven, SplitBill, Room. |
+| Meja | Berfungsi penuh (dev) | Pilih, pindah, finish, split per visit, merge sumber belum dibayar; Tables, SplitBill. |
+| Pesanan/dapur | Berfungsi penuh (dev) | Status dan nomor, selesai semua tanpa mengubah pembayaran; Kitchen, PhaseNine, CafeDay. Tiket printer nyata pending. |
+| Riwayat | Berfungsi penuh (dev) | Kalender/metode, detail, refund dan snapshot; Store, MixedPayment, CafeDay, render. |
+| Produk | Berfungsi penuh (dev) | Favorit, varian suhu/gula/ukuran/topping, tambahan harga/HPP, barcode, stok, pajak/grosir; Catalog, Modifier, FavoriteRanking. |
+| Bundling | Berfungsi penuh (dev) | Gabungan komponen/stock shared, snapshot HPP, wholesale; Store, Operations, ProductionCapacity. |
+| Inventori | Berfungsi penuh (dev) | Masuk/keluar/waste/opname, mutasi, stok minimum/expiry, estimasi porsi; InventoryLedger, ProductionCapacity, CafeDay. |
+| Bahan/resep | Berfungsi penuh (dev) | Konversi g/kg dan ml/L, bahan pilihan, stock+HPP, penjagaan resep split; Modifier, InventoryLedger, AuditFinal. |
+| Pengeluaran | Berfungsi penuh (dev) | Biaya operasional vs pembelian, sumber kas, laporan; Operations, Store, CafeDay. |
+| Laporan | Berfungsi sebagian verifikasi | Dashboard, laba kotor/hasil usaha, tren/ranking, jam ramai, perbandingan, kewajiban, XLSX dan layout PDF lulus; native PDF pada perangkat Android masih pending. |
+| Pelanggan | Berfungsi penuh (dev) | Duplikasi nomor, perubahan nama, import, daftar/detail; PhaseSeven, Operations, Catalog. |
+| Membership | Berfungsi penuh (dev) | Diskon member, registrasi dan izin; Tables, PhaseSeven, CafeDay. |
+| Poin | Berfungsi penuh (dev) | Reservasi, penukaran, pelunasan/refund, batas pembagian utuh; PhaseSeven, PhaseNine, SplitBill. |
+| Diskon | Berfungsi penuh (dev) | Preset/manual, nominal/persen/member, approval gratis dan snapshot; DiscountPreset, PhaseNine, Tables. |
+| Pajak | Berfungsi penuh (dev) | Pajak proporsional dan pembulatan, split exact; Operations, Modifier, SplitBill. |
+| Layanan | Berfungsi penuh (dev) | Dine In/Takeaway, alokasi split; Operations, Tables, SplitBill. |
+| Piutang/kasbon | Berfungsi penuh (dev) | DP, pelunasan parsial/penuh, laporan terpisah; Operations, PhaseSeven, CafeDay. |
+| Saldo titipan | Berfungsi penuh (dev) | Setor/tarik/kembalian, bayar kombinasi, refund, kewajiban dan rekonsiliasi; Wallet, MixedPayment, CafeDay. |
+| Shift | Berfungsi penuh (dev) | Modal awal, mutasi, penerimaan, expense/refund dan pergantian; Operations, CafeDay, DashboardReport. |
+| Pegawai/absensi | Berfungsi penuh (dev) | PIN hashed, role, log, check-in/out, onboarding; AuditFeatures, Operations, OnboardingPrinter, SessionGuard. |
+| Hak akses | Berfungsi penuh (dev) | Owner/Supervisor/Kasir, epoch sesi, tindakan async/restore/import/export; SessionGuard API 35. Periksa di klien. |
+| Printer | Memerlukan pengujian fisik | Payload ESC/POS dan teks 32/48 kolom, logo, tiket tanpa harga lulus unit. Bluetooth disconnect/pairing/cetak nyata pending. |
+| Backup/restore | Berfungsi sebagian verifikasi | AES-GCM, salah sandi/rusak, AtomicFile, Room legacy/restart, transaksi rollback dan SQLite limit lulus; perangkat, upgrade APK lama dan folder harian pending. |
+| Multi-outlet lokal | Berfungsi penuh (dev) | Isolasi lokal, switch/pembatasan, laporan dan backup; Outlet, StoreSections, Wallet. Bukan sinkronisasi lintas perangkat. |
+| Import/export | Berfungsi sebagian verifikasi | CSV 6/16/17/18 kolom, katalog lengkap dan pelanggan; XLSX numerik, PDF layout lulus; native PDF pending. |
+| Barcode | Memerlukan pengujian fisik | Lookup kode exact dan bahan tersembunyi lulus; scanner mode keyboard nyata pending. |
+| Pengaturan | Berfungsi penuh (dev) | Profil, fitur, diskon, outlet, meja, onboarding dan backup; render, model, role dan recovery. |
 
-## Kriteria tambahan
-- Form rupiah dan kalender dari 1.4.1 tetap dipertahankan.
-- Produk berupa list vertikal tanpa foto; bahan tidak tampil di Kasir (1.4.3).
-- Jangan mengklaim semua fitur penuh sampai regressions, migrasi dan UAT dilakukan.
+Tidak ada bagian yang dinyatakan "lulus klien". Daftar perangkat dan UAT: DEVICE_CHECKLIST dan UAT. Bug/restriksi yang masih ada dicatat di BUG_TRACKER.

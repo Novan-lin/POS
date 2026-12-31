@@ -83,15 +83,33 @@ class LedgerRecoveryTest {
         val p = Item("Kopi", "Kopi", 20000, cost = 5000)
         val active = Store().put(p).add(p).let { it.pay(it.draft.id, "Cash", 20000) }
         try {
-            database(name).useLedger { ledger ->
+            Room.databaseBuilder(context, Ledger::class.java, name)
+                .setJournalMode(androidx.room.RoomDatabase.JournalMode.TRUNCATE)
+                .allowMainThreadQueries().build().useLedger { ledger ->
                 ledger.save(Store(), active)
-                val sql = ledger.openHelper.writableDatabase
-                val pages = sql.query("PRAGMA page_count").use { c -> check(c.moveToFirst()); c.getInt(0) }
-                val limit = sql.query("PRAGMA max_page_count=$pages").use { c -> check(c.moveToFirst()); c.getInt(0) }
-                assertEquals(pages, limit)
                 val bill = active.history.single()
                 val huge = active.copy(history = List(1000) { n -> bill.copy(id = "full-test-$n", note = "X".repeat(120)) } + active.history)
-                assertThrows(Exception::class.java) { ledger.save(active, huge) }
+                // PRAGMA max_page_count is connection-local. Pin the writer via a
+                // transaction and use a single non-WAL connection for this fault injection.
+                var writeFailure: Throwable? = null
+                val failure = assertThrows(Exception::class.java) {
+                    ledger.runInTransaction {
+                        val sql = ledger.openHelper.writableDatabase
+                        val pages = sql.query("PRAGMA page_count").use { c -> check(c.moveToFirst()); c.getInt(0) }
+                        val limit = sql.query("PRAGMA max_page_count=$pages").use { c -> check(c.moveToFirst()); c.getInt(0) }
+                        assertEquals(pages, limit)
+                        try { ledger.save(active, huge) } catch (e: Exception) {
+                            writeFailure = e
+                            throw e
+                        }
+                    }
+                }
+                // SQLite can roll back the outer transaction itself when full; the final
+                // Room rollback may throw a second exception. Inspect the write failure first.
+                assertTrue("Expected SQLite storage-limit failure: write=$writeFailure outer=$failure", generateSequence(writeFailure ?: failure) { it.cause }.any {
+                    it is android.database.sqlite.SQLiteFullException || it.message.orEmpty().contains("database or disk is full", true) ||
+                        it.message.orEmpty().contains("SQLITE_FULL", true)
+                })
                 assertEquals(active, ledger.read())
             }
         } finally { context.deleteDatabase(name) }
