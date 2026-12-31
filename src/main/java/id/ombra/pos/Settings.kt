@@ -16,8 +16,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.*
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.*
-import java.io.File
-import java.time.LocalDate
 import java.util.UUID
 import kotlinx.coroutines.*
 
@@ -228,7 +226,6 @@ fun Settings(s: Store, vm: Register) {
 fun BackupControls(s: Store, vm: Register) {
     val c = LocalContext.current
     var password by remember { mutableStateOf("") }
-    var snapshot by remember { mutableStateOf<Snapshot?>(null) }
     var status by remember { mutableStateOf(c.prefs().getString("last", "Belum ada")) }
     var daily by remember { mutableStateOf(c.prefs().contains("folder")) }
     var requestSession by remember { mutableLongStateOf(vm.session) }
@@ -245,7 +242,7 @@ fun BackupControls(s: Store, vm: Register) {
                     }
                     status = now()
                     c.prefs().edit().putString("last", status).apply()
-                    vm.message = "Cadangan tersimpan"
+                    vm.message = "Cadangan tersimpan. ${s.backupSummary()}"
                 }
         }
     val folder =
@@ -257,36 +254,13 @@ fun BackupControls(s: Store, vm: Register) {
                     daily = true
                 }
         }
-    val open =
-        rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-            if (uri != null)
-                vm.task {
-                    try {
-                        require(vm.owner && vm.session == requestSession) { "Sesi pegawai berubah" }
-                        val loaded =
-                            withContext(Dispatchers.IO) {
-                                val bytes =
-                                    checkNotNull(c.contentResolver.openInputStream(uri)).use { input
-                                        ->
-                                        val buffer = java.io.ByteArrayOutputStream()
-                                        val block = ByteArray(8192)
-                                        while (true) {
-                                            val n = input.read(block)
-                                            if (n < 0) break
-                                            check(buffer.size() + n <= 64 * 1024 * 1024)
-                                            buffer.write(block, 0, n)
-                                        }
-                                        buffer.toByteArray()
-                                    }
-                                restore(bytes, password)
-                            }
-                        if (vm.owner && vm.session == requestSession) snapshot = loaded
-                    } catch (e: Exception) {
-                        vm.message = "Periksa sandi dan file cadangan. Data aktif tetap tersimpan."
-                    }
-                }
-        }
-    Title("Cadangan terenkripsi", 18)
+    Title("Pulihkan data", 18)
+    Text("Pilih file .ombra dari aplikasi asal di folder Unduhan atau penyimpanan bersama.", color = muted)
+    RestoreButton(s, vm)
+    HorizontalDivider()
+    Title("Buat cadangan", 18)
+    Text(s.backupSummary(), color = muted)
+    if (!s.hasBusinessData()) Text("Belum ada data usaha. File hanya akan berisi konfigurasi.", color = MaterialTheme.colorScheme.error)
     Text("Terakhir berhasil · $status")
     if (c.prefs().getBoolean("failure", false)) Text("Cadangan harian gagal. Periksa akses folder.")
     Field("Frasa sandi (minimal 8 karakter)", password, secret = true) { password = it }
@@ -296,7 +270,7 @@ fun BackupControls(s: Store, vm: Register) {
     )
     Action("Simpan cadangan", password.length >= 8) {
         requestSession = vm.session
-        save.launch("Ombra-${LocalDate.now()}.ombra")
+        save.launch("Ombra-${now().replace(':','-')}.ombra")
     }
     OutlinedButton({ requestSession = vm.session; folder.launch(null) }, enabled = password.length >= 8) {
         Text("Pilih folder cadangan harian")
@@ -309,38 +283,7 @@ fun BackupControls(s: Store, vm: Register) {
         }) {
             Text("Matikan cadangan harian")
         }
-    TextButton({ requestSession = vm.session; open.launch(arrayOf("*/*")) }, enabled = password.length >= 8) {
-        Text("Pulihkan dari file")
-    }
-    snapshot?.let { snap ->
-        Popup("Ganti seluruh data?", { snapshot = null }) {
-            Text(
-                "Cadangan ${snap.time} · ${snap.store.shop.name} · ${snap.store.inactiveOutlets.size + 1} outlet. Seluruh data lokal saat ini akan diganti."
-            )
-            Action("Konfirmasi pemulihan") {
-                val expected = requestSession
-                vm.task {
-                    require(vm.owner && vm.session == expected) { "Sesi pegawai berubah" }
-                    require(
-                        s.inactiveOutlets.isEmpty() || snap.store.inactiveOutlets.isNotEmpty()
-                    ) {
-                        "Cadangan satu outlet tidak dapat mengganti perangkat multi-outlet"
-                    }
-                    withContext(Dispatchers.IO) {
-                        writeRecovery(File(c.filesDir, "recovery.ombra"), backup(s, password))
-                    }
-                    vm.edit({
-                        snapshot = null
-                        vm.logout()
-                        vm.message = "Data dipulihkan"
-                    }, expectedSession = expected) {
-                        require(vm.owner && it == s) { "Data atau sesi berubah. Ulangi pemulihan." }
-                        snap.store
-                    }
-                }
-            }
-        }
-    }
+
 }
 
 @Composable

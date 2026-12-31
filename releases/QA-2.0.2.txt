@@ -1,0 +1,12 @@
+Ombra-POS-2.0.2-qa-local.apk
+applicationId: id.ombra.pos.qa.local
+versionName: 2.0.2-qa
+versionCode: 14
+minSdk: 26
+size_bytes: 10707172
+sha256: b8b2f229f9923314d7a13f5ec5af99d2df2177271cdb4e5e0681c281f52962b3
+signer_certificate_sha256: b486d009e5efa9ae79a306a2247119f74562187f5f5c41071b8d8449b7555d11
+apksigner/zipalign: verified
+
+Memperbarui Ombra QA Lokal 2.0.1. Tetap terpisah dari QA 2.0.0.
+Data awal terpisah. Gunakan data uji atau pulihkan cadangan ke aplikasi baru.

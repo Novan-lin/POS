@@ -38,6 +38,7 @@ fun backup(s: Store, password: String): ByteArray {
     require(password.length >= 8) { "Gunakan minimal 8 karakter" }
     val salt = ByteArray(16).apply { SecureRandom().nextBytes(this) }
     val data = storeJson.encodeToString(Snapshot(now(), s)).toByteArray()
+    require(data.size <= MAX_BACKUP_BYTES - 44) { "Cadangan melebihi 64 MB. File belum dibuat." }
     return salt + encrypt(derive(password, salt), data)
 }
 

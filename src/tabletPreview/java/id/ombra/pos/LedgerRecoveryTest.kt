@@ -78,6 +78,44 @@ class LedgerRecoveryTest {
             }
         } finally { context.deleteDatabase(name) }
     }
+    @Test fun importIntoNewInstallationVerifiesEveryOutletAfterReopen() {
+        val name = "restore-new-${uid()}.db"
+        val owner = Staff("Owner", "Owner", "owner-salt", ByteArray(32))
+        val customer = Customer("Asep", "08123456789", true)
+        val coffee = Item("Latte", "Coffee", 18000, stock = 7)
+        val source = Store(staff = listOf(owner)).put(coffee).putClient(customer)
+            .selectClient(customer).add(coffee)
+        val sale = source.pay(source.draft.id, "Cash", 18000)
+        val held = sale.selectClient(customer).add(coffee).saveBill()
+        val full = held.createOutlet("Kedua", "Owner")
+        val other = full.switchOutlet(full.inactiveOutlets.single().outletId, "Owner")
+        val bytes = backup(other, "file-password")
+        val imported = restore(bytes.inputStream().readBackup(), "file-password").store
+        try {
+            database(name).useLedger { db ->
+                val fresh = db.read()
+                val installed = fresh.setupOwner("Perangkat baru", owner)
+                db.save(fresh, installed)
+                db.save(installed, imported, verify = true)
+            }
+            database(name).useLedger { db ->
+                val reopened = db.read()
+                assertEquals(other, reopened)
+                val original = reopened.switchOutlet(full.outletId, "Owner")
+                assertEquals(6, original.item(coffee.id).stock)
+                assertEquals(held.history, original.history)
+                assertEquals(held.open, original.open)
+                assertEquals(held.customers, original.customers)
+                // Simulate a missed section write. Verification must roll back even the current page.
+                val stale = reopened.copy(inactiveOutlets = emptyList())
+                assertThrows(IllegalStateException::class.java) {
+                    db.save(stale, stale.copy(outletLabel = "Tidak boleh tersimpan"), verify = true)
+                }
+                assertEquals(reopened, db.read())
+            }
+        } finally { context.deleteDatabase(name) }
+    }
+
     @Test fun sqlitePageLimitFailureRollsBackWholeSave() {
         val name = "full-test-${uid()}.db"
         val p = Item("Kopi", "Kopi", 20000, cost = 5000)

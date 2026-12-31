@@ -37,6 +37,7 @@ fun OwnerOnboarding(s: Store, vm: Register) {
             Column(Modifier.verticalScroll(rememberScrollState()).padding(24.dp), verticalArrangement = gap) {
                 Title("Selamat datang di Ombra POS", 24)
                 Text("Siapkan nama usaha dan PIN pemilik sebelum berjualan. Data tersimpan lokal di perangkat.", color = muted)
+                if (!busy) RestoreButton(s, vm)
                 Field("Nama usaha", business) { business = it }
                 Field("Nama pemilik", name) { name = it }
                 Field("PIN pemilik (6–12 angka)", pin, numeric = true, secret = true) { pin = it }

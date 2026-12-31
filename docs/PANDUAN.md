@@ -56,7 +56,19 @@ Ekspor XLSX/PDF sesuai periode. Multi-outlet lokal: Tutup shift sebelum beralih.
 
 ## Backup dan pemulihan
 Frasa sandi minimal 8 karakter. Simpan cadangan manual .ombra dan salin keluar tablet; folder cadangan harian memakai jadwal Android. Cek tanggal sukses terakhir dan kegagalan. Cadangan mencakup semua outlet lokal.
-Pulihkan dulu pada instalasi terpisah. Isi sandi, pilih file, periksa nama usaha/waktu/jumlah outlet, konfirmasi. Sandi salah/file rusak ditolak. Pemulihan penuh membuat salinan pemulihan lokal sebelum mengganti data aktif. Tidak boleh menimpa multi-outlet dengan backup satu outlet. Cocokkan transaksi, Open Bill, stok, saldo, piutang dan shift setelah pemulihan.
+### Memeriksa cadangan tanpa mengubah data
+
+1. Di aplikasi yang masih berisi data, simpan file baru dengan nama berbeda di Unduhan. Jangan menimpa satu-satunya cadangan. Gunakan file .ombra, bukan laporan XLSX atau PDF.
+2. Di aplikasi tujuan buka **Pengaturan → Cadangan data → Pulihkan dari file .ombra**. Pada pemasangan baru, tombol ini juga tersedia di layar awal.
+3. Pilih file, masukkan frasa sandi yang digunakan saat membuatnya, lalu tekan **Periksa isi cadangan**. Sampai di sini aplikasi belum mengganti data. Periksa nama usaha, waktu, serta jumlah produk dan bahan, pelanggan, transaksi dan Open Bill setiap outlet.
+4. Jika outlet aktif kosong, lihat outlet lain. Pilih **Buka … setelah pulih** jika tidak ada shift aktif di outlet asal. Jika jumlah data tidak cocok, tekan **Batal** dan cek file lain atau periksa aplikasi asal.
+5. Hanya jika isi dan outlet cocok, tekan **Konfirmasi pemulihan**. Tindakan ini mengganti seluruh data lokal, termasuk akun, bukan menggabungkan dua instalasi. Masuk dengan PIN dari cadangan. Periksa Produk dan Riwayat tanpa filter tanggal, kemudian stok, saldo, piutang dan shift. Cadangan satu outlet tidak dapat menggantikan instalasi multi-outlet.
+
+### Jika sebelumnya sudah muncul “Data dipulihkan” tetapi data kosong
+
+- Pastikan aplikasi dan outlet aktif benar. QA 2.0.0 dan Ombra QA Lokal memakai penyimpanan terpisah. Cek **Pengaturan → Outlet dan meja**. Jangan hapus data aplikasi.
+- Jika data sebelumnya ada di aplikasi tujuan, gunakan **Periksa data sebelum pemulihan terakhir** di Cadangan data bila tersedia. Masukkan sandi yang dipakai saat pemulihan tersebut. Salinan lokal ini berisi kondisi perangkat tujuan sebelum diganti, bukan salinan otomatis aplikasi asal. Hanya ada satu salinan lokal dan pemulihan berikutnya dapat menggantinya.
+- Jika semua outlet di file menunjukkan nol, cari cadangan lain. Periksa versi asal sebelum menyimpan salinan baru. Tidak ada pengambilan data dari server.
 
 ## Troubleshooting
 | Masalah | Tindakan aman |

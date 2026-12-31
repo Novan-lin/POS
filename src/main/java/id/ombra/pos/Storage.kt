@@ -48,7 +48,7 @@ abstract class Ledger : RoomDatabase() {
         return decodeSections(sections.keys, ::readSection)
     }
 
-    fun save(previous: Store, store: Store) {
+    fun save(previous: Store, store: Store, verify: Boolean = false) {
         // Cart taps should not rewrite years of completed sales.
         runInTransaction {
             val initial = pages().count() == 0
@@ -67,6 +67,8 @@ abstract class Ledger : RoomDatabase() {
                 write("outlets", storeJson.encodeToString(store.inactiveOutlets))
             if (initial || previous.wallet !== store.wallet || pages().sectionCount("wallet") == 0)
                 write("wallet", storeJson.encodeToString(store.wallet))
+            // Throw before commit so Room rolls back every section on mismatch.
+            if (verify) check(read() == store) { "Data hasil pemulihan tidak sesuai" }
         }
     }
 
@@ -175,6 +177,25 @@ class Register(app: Application) : AndroidViewModel(app) {
 
     var paying by mutableStateOf(false)
         private set
+
+    suspend fun restoreSnapshot(expected: Store, incoming: Store, password: String, expectedSession: Long) {
+        mutex.withLock {
+            require(owner && session == expectedSession && data == expected)
+            require(expected.restoreBlock(incoming) == null)
+            withContext(Dispatchers.IO) {
+                val file = java.io.File(getApplication<Application>().filesDir, "recovery.ombra")
+                // An empty destination must not overwrite the only pre-restore recovery copy.
+                if (expected.hasBusinessData() || !file.exists())
+                    writeRecovery(file, backup(expected, password))
+            }
+            require(owner && session == expectedSession && data == expected)
+            withContext(Dispatchers.IO) { ledger.save(expected, incoming, verify = true) }
+            data = incoming
+            logout()
+            message = "Data dipulihkan. ${incoming.backupSummary()}" +
+                if (incoming.inactiveOutlets.isEmpty()) "" else " Periksa outlet lain di Pengaturan → Outlet dan meja."
+        }
+    }
 
     fun submitPayment(done: () -> Unit, change: (Store) -> Store) {
         if (paying) return
