@@ -12,7 +12,7 @@ if errorlevel 1 (
 )
 set "apk=%~dp0Ombra-POS-2.0.0-qa.apk"
 if not exist "%apk%" (
-  echo Unduh Ombra-POS-2.0.0-qa.apk dari hasil QA dan letakkan di folder ini.
+  echo APK belum ada. Jalankan git pull pada branch phase-7-8-continuation.
   goto failed
 )
 certutil -hashfile "%apk%" SHA256 | findstr /i /c:"cc4c5c75167130c481c9c4be4e527d7835fb86f69265863514b15b4945ca3c0d" >nul
@@ -21,9 +21,10 @@ if errorlevel 1 (
   goto failed
 )
 set "device=emulator-5554"
-adb -s %device% get-state || goto failed
-adb -s %device% install -r "%apk%" || goto failed
-adb -s %device% shell am start -W -n id.ombra.pos.qa/id.ombra.pos.MainActivity || goto failed
+if not "%~1"=="" set "device=%~1"
+adb -s "%device%" get-state || goto failed
+adb -s "%device%" install -r "%apk%" || goto failed
+adb -s "%device%" shell am start -W -n id.ombra.pos.qa/id.ombra.pos.MainActivity || goto failed
 echo Ombra POS QA terpasang. Gunakan data contoh saja.
 pause
 exit /b 0
