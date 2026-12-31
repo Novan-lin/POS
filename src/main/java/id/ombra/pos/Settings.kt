@@ -160,6 +160,7 @@ fun Settings(s: Store, vm: Register) {
             "Profil dan struk",
             "Outlet dan meja",
             "Fitur dan diskon",
+            "Membership & Loyalitas",
             "Printer",
             "Cadangan data",
         )
@@ -173,6 +174,7 @@ fun Settings(s: Store, vm: Register) {
                     HorizontalDivider()
                     TableSettings(s, vm)
                 }
+                "Membership & Loyalitas" -> LoyaltySettings(s, vm)
                 "Fitur dan diskon" -> {
                     Modules(s, vm)
                     if (s.has("Diskon")) DiscountSettings(s, vm)

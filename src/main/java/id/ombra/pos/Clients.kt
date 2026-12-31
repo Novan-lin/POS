@@ -107,7 +107,7 @@ fun Customers(s: Store, vm: Register, checkout: () -> Unit) {
             if (s.has("Saldo titipan")) WalletPanel(s, vm, c)
             if (c.member && s.has("Membership")) {
                 PairRow("Member aktif", "${s.availablePoints(c.id,"")} poin tersedia")
-                Text("Diskon member ${s.rules.member}% · 1 poin per Rp10.000", color = muted)
+                Text("Diskon member ${s.rules.member}% · 1 poin per ${money(s.rules.points.spend)}", color = muted)
             } else if (s.has("Membership")) {
                 Enroll(c, vm) { details = it }
             }
@@ -216,7 +216,7 @@ fun CustomerForm(
                 member = it == "Member"
             }
             if (member)
-                Text("Diskon ${s.rules.member}% · 1 poin per Rp10.000 setelah lunas", color = muted)
+                Text("Diskon ${s.rules.member}% · 1 poin per ${money(s.rules.points.spend)} setelah lunas", color = muted)
         } else
             Text("Membership nonaktif. Owner dapat mengaktifkannya di Pengaturan.", color = muted)
         val next = c.copy(name = name.trim(), phone = phone, member = member)
@@ -332,8 +332,18 @@ fun ClientButton(s: Store, vm: Register, initiallyOpen: Boolean = false, dismiss
     if (s.has("Membership") && s.customers.any { it.id == b.client && it.member }) {
         val points = s.availablePoints(b.client, b.id)
         Text("Member · $points poin · Diskon ${b.loyalty}%", color = green)
-        if ((points > 0 || b.used > 0) && b.lines.isNotEmpty())
-            Toggle("Tukar poin · Rp1.000/poin", b.used > 0) { on -> vm.edit { it.redeem(on) } }
+        if ((points > 0 || b.used > 0) && b.lines.isNotEmpty() && b.splitPricing == null) {
+            val policy = s.rules.points
+            val blocked = policy.blocked(b, points)
+            if (blocked != null && b.used == 0L) Text(blocked, color = muted)
+            else {
+                val count = if (b.used > 0) b.used else minOf(points, policy.limit(b))
+                Toggle("Tukar $count poin · ${money(count * policy.value)}", b.used > 0) { on ->
+                    vm.edit { it.redeem(on) }
+                }
+                Text("1 poin = ${money(policy.value)}", color = muted)
+            }
+        }
     }
 }
 

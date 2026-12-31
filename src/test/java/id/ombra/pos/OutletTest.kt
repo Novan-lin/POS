@@ -38,6 +38,17 @@ class OutletTest {
         assertTrue(back.receiptShop().name.contains("Outlet utama"))
         back.validate()
     }
+    @Test fun emptyCartWithTableCustomerAndNoteStaysAtOriginalOutlet() {
+        val first = base.createOutlet("Cabang", "Owner").chooseTable("01").selectClient(client)
+        val empty = first.copy(draft = first.draft.copy(note = "Tanpa gula"))
+        val other = empty.switchOutlet(first.inactiveOutlets.single().outletId, "Owner")
+        assertTrue(other.draft.emptyCart())
+        assertEquals(empty.draft, other.switchOutlet(empty.outletId, "Owner").draft)
+        val saved = first.add(coffee).saveBill()
+        val back = saved.switchOutlet(other.outletId, "Owner").switchOutlet(first.outletId, "Owner")
+        assertEquals(saved.open, back.open)
+    }
+
     @Test fun guardsAndLegacy() {
         val legacy = storeJson.decodeFromString<Store>("""{"version":1}""")
         assertEquals("utama",legacy.outletId)

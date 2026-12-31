@@ -117,6 +117,7 @@ data class Bill(
     val label: String = "",
     val changeSaved: Long = 0,
     val splitPricing: SplitPricing? = null,
+    val pointValue: Long = 1_000L,
 ) {
     val number
         get() = id.take(8).uppercase()
@@ -128,7 +129,7 @@ data class Bill(
         get() = splitPricing?.discount ?: minOf(subtotal, fixed + subtotal * maxOf(rate, loyalty) / 100)
 
     val base
-        get() = subtotal - discount - used * 1000L
+        get() = subtotal - discount - used * pointValue
 
     val tax
         get() =
@@ -555,7 +556,7 @@ data class Store(
                             has("Membership") &&
                                 customers.any { it.id == draft.client && it.member }
                         )
-                            draft.base / 10000
+                            draft.base / rules.points.spend
                         else 0,
                     collections = buildList {
                         if (saldo > 0) add(Settlement(saldo, "Saldo", paidAt, shift, who))
@@ -639,6 +640,7 @@ data class Store(
         require(customers.map { it.id }.distinct().size == customers.size)
         validateWallet()
         require(rules.dine in 0..100 && rules.take in 0..100 && rules.member in 0..100)
+        require(rules.points.valid())
         rules.validateDiscounts()
         require(version == 1 && shop.name.isNotBlank() && shop.width in listOf(32, 48))
         require(items.map { it.id }.distinct().size == items.size)
@@ -648,6 +650,7 @@ data class Store(
         require(history.none { it.id == draft.id })
         items.forEach { put(it) }
         (open + history + draft).forEach { bill ->
+            require(bill.pointValue in 1..999_999_999L && bill.used in 0..(bill.subtotal / bill.pointValue))
             bill.splitPricing?.let { split ->
                 require(split.subtotal == bill.subtotal && split.discount in 0..bill.subtotal &&
                     split.tax >= 0L && split.serviceFee >= 0L)

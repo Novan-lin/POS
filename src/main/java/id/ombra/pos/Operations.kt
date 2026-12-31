@@ -97,6 +97,7 @@ data class Rules(
     val cashLabel: String = "Tunai",
     val qrLabel: String = "QR statis",
     val discounts: List<DiscountPreset> = emptyList(),
+    val points: PointPolicy = PointPolicy(),
 )
 
 fun Store.has(feature: String) = feature in rules.features
@@ -202,7 +203,7 @@ fun Bill.breakdown() =
     listOf(
             "Subtotal" to subtotal,
             "Diskon" to -discount,
-            "Poin" to -used * 1000L,
+            "Poin" to -used * pointValue,
             "Pajak" to tax,
             "Layanan" to serviceFee,
         )

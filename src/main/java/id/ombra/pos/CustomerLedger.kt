@@ -86,6 +86,11 @@ fun Store.availablePoints(id: String, except: String) =
         .coerceAtLeast(0L)
 
 fun Store.checkCustomer(b: Bill) {
+    if (b.used > 0L) {
+        val policy = rules.points
+        require(b.pointValue == policy.value && (b.splitPricing != null ||
+            b.used in policy.minimum..policy.limit(b))) { "Periksa kembali penukaran poin." }
+    }
     val c = customers.find { it.id == b.client }
     require(b.client.isEmpty() || c != null) { "Pilih ulang pelanggan" }
     require(
@@ -98,12 +103,14 @@ fun Store.checkCustomer(b: Bill) {
 
 fun Store.redeem(on: Boolean): Store {
     require(draft.splitPricing == null) { "Poin tagihan split terkunci" }
-    val n =
-        if (on)
-            minOf(availablePoints(draft.client, draft.id), (draft.subtotal - draft.discount) / 1000)
-        else 0L
-    require(!on || n > 0) { "Belum cukup poin atau nilai pesanan kurang dari Rp1.000" }
-    val next = draft.copy(used = n)
+    val policy = rules.points
+    val n = if (on) {
+        val available = availablePoints(draft.client, draft.id)
+        val blocked = policy.blocked(draft, available)
+        require(blocked == null) { blocked.orEmpty() }
+        minOf(available, policy.limit(draft))
+    } else 0L
+    val next = draft.copy(used = n, pointValue = policy.value)
     checkCustomer(next)
     return copy(draft = next)
 }

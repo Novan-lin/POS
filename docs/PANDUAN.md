@@ -46,7 +46,7 @@ Pada instalasi kosong, isi nama usaha, nama pemilik dan PIN 6–12 digit. Data l
 ## Laporan dan shift
 Buka shift, isi modal awal, catat kas masuk/keluar, pengeluaran sekali saja. Pembelian persediaan bukan biaya operasional bila tercermin dalam HPP. Tutup shift dengan kas fisik.
 Laporan periode kalender membedakan omzet, refund, penjualan bersih, HPP, laba kotor, hasil operasional estimasi, pajak/layanan, terlaris/kurang laku, tren, perbandingan, pembayaran, piutang, titipan dan shift. Penerimaan laci bukan omzet, biaya/modal kosong membuat laba belum lengkap. Produk bruto neto belum dipotong diskon, pajak dan layanan, unit neto memperhitungkan refund.
-Ekspor XLSX/PDF sesuai periode. Multi-outlet lokal: Owner menutup shift dan menyimpan/mengosongkan keranjang sebelum beralih; data tiap outlet terpisah dan tidak tersinkron ke perangkat lain.
+Ekspor XLSX/PDF sesuai periode. Multi-outlet lokal: Tutup shift sebelum beralih. Jika keranjang masih berisi produk, simpan atau kosongkan dahulu. Pilihan meja, nama pelanggan, dan catatan tanpa produk tetap tersimpan di outlet asal dan tidak menghalangi perpindahan.
 
 ## Printer dan barcode
 1. Pasangkan printer ESC/POS Bluetooth Classic melalui Android. Pilih di Pengaturan, beri izin Perangkat sekitar di Android 12+.
@@ -70,3 +70,15 @@ Pulihkan dulu pada instalasi terpisah. Isi sandi, pilih file, periksa nama usaha
 | Menu tidak terlihat | Cek role dan fitur aktif, orientasi dan font. |
 
 Penerimaan klien: [UAT.md](UAT.md). Kandidat pengembangan bukan rilis produksi yang disetujui.
+
+## Mengatur poin member (2.0.1)
+
+1. Masuk sebagai Owner. Di Pengaturan → Fitur dan diskon → Fitur, layanan dan pembayaran, aktifkan Pelanggan dan Membership. Diskon member (%) di sini adalah potongan otomatis yang terpisah dari poin.
+2. Kosongkan keranjang dan selesaikan Open Bill. Buka Pengaturan → Membership & Loyalitas. Atur belanja per poin, nilai tukar rupiah, minimal poin sekali tukar, batas persentase dan izin menggabungkan dengan diskon member. Tekan **Simpan aturan poin**.
+3. Di Kasir, pilih member terdaftar. Periksa jumlah poin dan nominal yang ditawarkan sebelum menyalakan sakelar. Kasir menggunakan sebanyak mungkin poin utuh sesuai batas dan saldo yang tersedia. Penukaran tidak tersedia untuk kasbon.
+
+Tarif awal per outlet mengikuti versi lama. Setiap Rp10.000 setelah potongan sebelum pajak dan layanan menghasilkan 1 poin saat lunas. Setiap poin bernilai Rp1.000 saat ditukar, minimal 1 poin, maksimal 100% sisa belanja dan boleh digabung dengan diskon member.
+
+Contoh: nilai tukar Rp500, batas 10%, sisa belanja Rp18.000 dan saldo 5 poin. Batasnya Rp1.800 sehingga pelanggan dapat memakai 3 poin senilai Rp1.500. Jika minimal tukar 4 poin, transaksi ini belum memenuhi syarat. Batas 0% menghentikan penukaran. Jika penggabungan dimatikan, diskon member diutamakan dan poin disimpan.
+
+Perubahan berlaku untuk saldo poin yang belum dipakai. Transaksi yang sudah selesai tetap memakai nilai penukaran saat itu. Penukaran sebelum split mengikuti batas pesanan asal.

@@ -39,10 +39,10 @@ fun Bill.splitParts(counts: Map<Int, Int>): Pair<Bill, Bill> {
     val secondDiscount = discount - firstDiscount
     val firstBeforePoints = firstSubtotal - firstDiscount
     val secondBeforePoints = secondSubtotal - secondDiscount
-    val firstPoints = minOf(used, firstBeforePoints / 1000L)
+    val firstPoints = minOf(used, firstBeforePoints / pointValue)
     val secondPoints = used - firstPoints
-    require(secondPoints <= secondBeforePoints / 1000L) { "Poin tidak dapat dibagi utuh. Lepas poin atau ubah pilihan item." }
-    val firstBase = firstBeforePoints - firstPoints * 1000L
+    require(secondPoints <= secondBeforePoints / pointValue) { "Poin tidak dapat dibagi utuh. Lepas poin atau ubah pilihan item." }
+    val firstBase = firstBeforePoints - firstPoints * pointValue
     fun weighted(group: List<Line>) = group.fold(BigInteger.ZERO) { sum, line ->
         sum + line.amount.toBigInteger() * line.taxRate.toBigInteger()
     }

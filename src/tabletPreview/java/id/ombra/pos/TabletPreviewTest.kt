@@ -88,6 +88,29 @@ abstract class TabletRender {
         }
         settle()
         capture(activity.window.decorView, name)
+        if (name == "tablet") {
+            val member = Customer("Asep", "08123456789", true)
+            val start = Store(items = menu, rules = Rules(points = PointPolicy(value = 500)))
+                .putClient(member).selectClient(member).add(menu[0]).add(menu[0])
+            val account = start.pay(start.draft.id, "Cash", 36000)
+            val order = account.selectClient(member).add(menu[0])
+            activity.setContent {
+                OmbraTheme {
+                    Surface(Modifier.fillMaxSize()) {
+                        Row(Modifier.padding(20.dp), horizontalArrangement = gap) {
+                            Column(Modifier.weight(1f), verticalArrangement = gap) {
+                                LoyaltySettings(account, vm)
+                            }
+                            Column(Modifier.width(410.dp), verticalArrangement = gap) {
+                                Cart(order, vm) {}
+                            }
+                        }
+                    }
+                }
+            }
+            settle()
+            capture(activity.window.decorView, "loyalty")
+        }
         if (name == "compact") {
             activity.setContent {
                 OmbraTheme {

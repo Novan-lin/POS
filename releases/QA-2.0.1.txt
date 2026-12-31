@@ -1,0 +1,12 @@
+Ombra-POS-2.0.1-qa-local.apk
+applicationId: id.ombra.pos.qa.local
+versionName: 2.0.1-qa
+versionCode: 13
+minSdk: 26
+size_bytes: 9940424
+sha256: b2a07a555cc65b92186f1061da8a437deec7e8d7b7e217122b20c7f4fd348a4d
+signer_certificate_sha256: b486d009e5efa9ae79a306a2247119f74562187f5f5c41071b8d8449b7555d11
+apksigner/zipalign: verified
+
+Ombra QA Lokal dipasang terpisah dari 2.0.0 QA karena sertifikat berbeda.
+Data awal terpisah. Gunakan data uji atau pulihkan cadangan ke aplikasi baru.

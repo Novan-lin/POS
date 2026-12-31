@@ -13,16 +13,17 @@ android {
         applicationId 'id.ombra.pos'
         minSdk 26
         targetSdk 35
-        versionCode 12
-        versionName '2.0.0'
+        versionCode 13
+        versionName '2.0.1'
         manifestPlaceholders = [appLabel: 'Ombra POS']
     }
     buildTypes {
         qa {
             initWith debug
-            applicationIdSuffix '.qa'
+            def separate = project.hasProperty('separateQa')
+            applicationIdSuffix(separate ? '.qa.local' : '.qa')
             versionNameSuffix '-qa'
-            manifestPlaceholders = [appLabel: 'Ombra POS QA']
+            manifestPlaceholders = [appLabel: separate ? 'Ombra QA Lokal' : 'Ombra POS QA']
             matchingFallbacks = ['debug']
         }
     }

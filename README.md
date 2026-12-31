@@ -52,7 +52,7 @@ Setelah pembaruan, cocokkan jumlah Open Bill, produk dan transaksi dengan versi 
 
 **Pesanan.** Antrean dimulai saat Simpan Bill atau pembayaran. Buka Pesanan untuk mengubah status, mencetak tiket dapur dan memeriksa catatan. Tiket dan struk memakai printer Bluetooth yang sama. Logo memakai perintah raster ESC/POS. Tes printer sebelum operasional.
 
-**Pelanggan.** Pilih pelanggan terdaftar sebelum membuat kasbon. DP berupa uang tunai. Catat pelunasan di Pelanggan dengan Cash atau QRIS statis. Transaksi kasbon diakui saat penjualan. Laporan Operasional memisahkan piutang dan arus pembayaran. Refund mengembalikan dana yang telah diterima sesuai metode awal. Proses pengembalian uang secara manual. Poin member dihitung dari dasar sebelum pajak dan layanan saat lunas, satu poin setiap Rp10.000. Penukaran memakai poin tersedia hingga batas tagihan, senilai Rp1.000 per poin. Perubahan kuantitas mereset penukaran. Kasbon tidak menerima penukaran poin. Survei setelah transaksi menggunakan skala 1–5.
+**Pelanggan.** Pilih pelanggan terdaftar sebelum membuat kasbon. DP berupa uang tunai. Catat pelunasan di Pelanggan dengan Cash atau QRIS statis. Transaksi kasbon diakui saat penjualan. Laporan Operasional memisahkan piutang dan arus pembayaran. Refund mengembalikan dana yang telah diterima sesuai metode awal. Proses pengembalian uang secara manual. Aturan awal member memberi satu poin per Rp10.000 sebelum pajak dan layanan saat lunas. Nilai awal Rp1.000 per poin dapat diubah owner di Membership & Loyalitas. Perubahan kuantitas mereset penukaran. Kasbon tidak menerima penukaran poin. Survei setelah transaksi menggunakan skala 1–5.
 
 ## Fase 7 · Pembaruan 1.2.1
 
@@ -119,10 +119,17 @@ Di **Pesanan → Aktif**, tekan **Selesaikan semua (jumlah)** sekali untuk memin
 [APK QA 1.4.3](releases/Ombra-POS-1.4.3-qa.apk) menyembunyikan bahan baku dari kategori, pencarian, pemindaian barcode dan peringatan kedaluwarsa di layar Kasir. Kategori **Bahan baku** khusus untuk persediaan. Tempatkan barang yang dijual langsung di kategori penjualan. Produk dan Inventori tetap menyimpan bahan, stok, resep serta tanggal kedaluwarsa.
 
 ## Pengembangan Fase 10–11 menuju v2.0
-Sumber saat ini pada branch pengembangan (2.0.0 QA, versionCode 12). Lihat [roadmap](docs/ROADMAP.md), [checkpoint](docs/CHECKPOINT.md), [hasil tes](docs/TEST_REPORT.md) dan [panduan pengguna](docs/PANDUAN.md).
+Versi pengembangan saat ini 2.0.1 QA, versionCode 13. Lihat [roadmap](docs/ROADMAP.md), [checkpoint](docs/CHECKPOINT.md), [hasil tes](docs/TEST_REPORT.md) dan [panduan pengguna](docs/PANDUAN.md).
 - Cash + QRIS, split bill, merge meja unpaid, pilihan produk dengan harga/bahan tambahan, favorit/terlaris, konversi stok, kapasitas/HPP, laporan, sesi pegawai dan onboarding owner.
 - Jalankan pengujian dev dengan testQaUnitTest assembleQa lintQa. Untuk render dan integrasi tambahan gunakan -PtabletPreview testQaUnitTest; pengujian perangkat fisik dan UAT mengikuti [checklist perangkat](docs/DEVICE_CHECKLIST.md) dan [UAT](docs/UAT.md).
 - APK build cloud 2.0.0 QA memakai signing debug berbeda dari APK QA 1.4.3. Jangan hapus aplikasi bila signature mismatch; gunakan instance uji lain dan backup terenkripsi. Main produksi dan signing asli tidak diubah.
 
-### 2.0.0 QA · pemasangan
-APK QA terbaru tersedia langsung di [releases/Ombra-POS-2.0.0-qa.apk](releases/Ombra-POS-2.0.0-qa.apk). Pada branch `phase-7-8-continuation`, jalankan `Update-QA-LDPlayer.cmd` dari root project untuk menarik pembaruan Git dan memasang/membuka QA di LDPlayer, atau jalankan `releases\Install-QA.cmd`. Skrip memverifikasi SHA-256 sebelum memasang ke emulator-5554 (serial lain dapat diberikan sebagai argumen); detail build ada di [QA-2.0.0.txt](releases/QA-2.0.0.txt). Jika sertifikat berbeda, berhenti dan gunakan instance uji terpisah setelah backup. Release dengan package produksi berhasil dibangun unsigned untuk pemeriksaan konfigurasi, tetapi **bukan APK produksi siap instalasi**.
+### 2.0.1 QA · Membership & Loyalitas
+
+Owner membuka **Pengaturan → Membership & Loyalitas** untuk mengatur belanja per poin, nilai tukar, minimal penukaran, batas persen dan penggabungan diskon member. Lihat [panduan penggunaan](docs/PANDUAN.md#mengatur-poin-member-201).
+
+[Unduh Ombra QA Lokal](releases/Ombra-POS-2.0.1-qa-local.apk) atau jalankan `Update-QA-LDPlayer.cmd` di branch `phase-7-8-continuation`. Skrip memverifikasi SHA-256 sebelum memasang ke emulator-5554. [Detail build](releases/QA-2.0.1.txt).
+
+Karena sertifikat [QA 2.0.0](releases/Ombra-POS-2.0.0-qa.apk) berbeda, APK ini menggunakan ID terpisah `id.ombra.pos.qa.local` dan data awal kosong. Biarkan versi lama terpasang. Gunakan data uji atau buat cadangan terenkripsi dari versi lama dan pulihkan di **Ombra QA Lokal**. Periksa saldo, transaksi, dan inventori sebelum melanjutkan pengujian. Kedua aplikasi tidak saling menyinkronkan data.
+
+Build berdampingan menggunakan `gradle -PseparateQa assembleQa`. Build QA tanpa opsi itu tetap memakai ID lama dan memerlukan sertifikat asli untuk memperbarui instalasi sebelumnya.
